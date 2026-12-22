@@ -1,4 +1,4 @@
-# CLAUDE.md
+# AGENTS.md
 
 Browser game. Plain scripts, no build, no dependencies. `README.md` has the controls and a file list. Pushing to `main` updates the GitHub Pages site. Keep all paths relative.
 
