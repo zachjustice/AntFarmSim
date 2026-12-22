@@ -13,21 +13,25 @@ const index = () => { const i = store.get(INDEX); return i && Array.isArray(i.li
 const dayNo = () => Math.floor(clock / 300) + 1;
 
 /* the dug area as run-length text: 25 levels, A (solid) to Y (open), each followed by its run */
+let dirtText = null;                            /* kept until the dirt changes */
 function packDirt() {
+  if (dirtText) return dirtText;
   const i0 = clamp(Math.floor((ext.l - X0) / C) - 4, 0, GX - 1), i1 = clamp(Math.ceil((ext.r - X0) / C) + 4, 0, GX - 1), j1 = clamp(Math.ceil((ext.b - Y0) / C) + 4, 2, GY - 1);
   const out = []; let last = -99, run = 0; const flush = () => { if (run) out.push(String.fromCharCode(77 + Math.max(-12, Math.min(12, last > 0 ? Math.max(1, Math.ceil(last * 2)) : Math.floor(last * 2)))) + (run > 1 ? run : '')) };
   for (let j = 2; j <= j1; j++) for (let n = j * GX + i0, e = j * GX + i1; n <= e; n++) { const v = f[n]; if (v === last) run++; else { flush(); last = v; run = 1 } } flush(); const s = out.join('');
-  return { x: X0 + i0 * C, w: i1 - i0 + 1, h: j1 - 1, s };
+  return dirtText = { x: X0 + i0 * C, w: i1 - i0 + 1, h: j1 - 1, s };
 }
 function eachDirt(d, fn) { let n = 0; for (const m of d.s.matchAll(/([A-Y])(\d*)/g)) { const v = (m[1].charCodeAt(0) - 77) / 2; for (let k = +(m[2] || 1); k--; n++) fn(n % d.w, n / d.w | 0, v) } }
+/* the zeros at the end are left out */
+const short = st => { const l = Object.values(st); while (l.length && !l[l.length - 1]) l.pop(); return l };
 function pack() {
   if (navDirty) rebuildNav(); if (roomsDirty) rebuildRooms();
   return {
     v: 2, name: colony.name, dirt: packDirt(), ext: { ...ext }, clock: R(clock), day, did, menuI, peak, digs, cam: [R(cam.x), R(cam.y), R2(cam.z)],
     mound: [...mound].reduce((o, m, i) => { if (m > .1) o.push(R(X0 + i * C), R(m * 10) / 10); return o }, []),
-    ants: ants.map(a => [a.job, R(a.x), R(a.y), R(a.age), R(a.life), R2(a.e), R2(a.fed), a.name, a.mine, Object.values(a.st), a.hob, R2(a.fun)]),
+    ants: ants.map(a => [a.job, R(a.x), R(a.y), R(a.age), R(a.life), R2(a.e), R2(a.fed), a.name, a.mine, short(a.st), a.hob, R2(a.fun)]),
     rooms: rooms.map(o => { const n = roomOf[o.mid] === o.id && f[o.mid] > 0 ? o.mid : o.nodes.find(n => roomOf[n] === o.id && f[n] > 0) ?? o.mid; return [nx(n), ny(n), o.role, o.why, o.look ?? o.id, o.shrooms.map(s => R2(s.g))] }),
-    items: items.filter(i => !i.top).map(i => [i.type, R(i.x), R(i.y), R(i.t), i.fed, i.kind || 0, ...(i.type === 'loot' ? [[i.key, i.deep, i.day, i.by1]] : [])]), taken: [...taken], wood: packWood(), foods: foods.map(q => [q.kind, R(q.x), q.n, q.known])
+    items: items.filter(i => !i.top).map(i => [i.type, R(i.x), R(i.y), R(i.t), i.fed, i.kind || 0, ...(i.type === 'loot' ? [[i.key, i.deep, i.day, i.by1]] : [])]), taken: [...taken], wide: GX, wood: packWood(), foods: foods.map(q => [q.kind, R(q.x), q.n, q.known])
   };
 }
 function saveNow() {
@@ -36,8 +40,9 @@ function saveNow() {
 }
 
 function wipe() {
+  dirtText = null; dug.all = true;
   closeCard(); closeFind();
-  items = []; foods = []; ants = []; rooms = []; doors = []; tunnels = []; parts = []; trail = []; queen = bug = shaft = stroke = follow = null; bugT = 90; seedT = 30; roomId = 1; crumbs = digs = peak = settled = clock = sealT = navT = 0; day = .3; lackT = 0;
+  items = []; foods = []; ants = []; nearby = []; rooms = []; doors = []; tunnels = []; parts = []; trail = []; queen = bug = shaft = stroke = follow = null; bugT = 90; seedT = 30; roomId = 1; crumbs = digs = peak = settled = clock = sealT = navT = 0; day = .3; lackT = 0;
   taken = new Set(); wood.fill(0); W.fill(1); forgetTrees(); mound.fill(0); hole.fill(0); roomOf.fill(0); nav.fill(0); known.fill(0); comp.fill(0); dt.fill(0); for (let n = 0; n < N; n++) f[n] = clamp(-ny(n) - .01, -DEEP, DEEP);
   Object.assign(ext, { l: 0, r: 0, b: 0 }); Object.assign(B, { l: 0, r: 0, b: 0 }); growWorld(); dropTiles();
 }
@@ -48,7 +53,7 @@ function restore(d) {
   wipe();
   if (d.v === 1) for (let i = 0; i < d.digs.length; i += 3) dig(d.digs[i], d.digs[i + 1], d.digs[i + 2], 1);
   else { const g = Math.round((d.dirt.x - X0) / C); eachDirt(d.dirt, (i, j, v) => { const n = (j + 2) * GX + g + i; if (n < N) f[n] = v }); Object.assign(ext, d.ext) }
-  taken = new Set(d.taken || []); unpackWood(d.wood);
+  taken = new Set(d.taken || []); unpackWood(d.wood, d.wide || 641);
   growWorld();
   /* the area must include every saved ant and food, even if the window is smaller now */
   for (const x of [...d.ants.map(a => a[1]), ...d.foods.map(q => q[1])]) { B.l = Math.max(X0 + 40, Math.min(B.l, x - 20)); B.r = Math.min(-X0 - 40, Math.max(B.r, x + 20)) }

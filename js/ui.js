@@ -134,12 +134,12 @@ $('colName').onblur = e => { e.target.value = colony.name; saveNow() };
 $('fresh').onclick = () => { newColony(); shut(); setMode('dig', 1); toast('Started ' + colony.name) };
 
 /* ───────── the loop ───────── */
-let hudT = 0, saveT = 5, last = 0, said = '', slow = 0;
+let hudT = 0, saveT = 5, last = 0, said = '', slow = 0, work = 0, pace = .016;
 function hud() { $('nAnts').textContent = ants.length; $('nFood').textContent = stored().length; const babies = items.filter(isBrood).length; $('nBrood').textContent = babies; $('nBrood').nextSibling.data = babies === 1 ? ' baby' : ' babies'; const w = wish(); if (w !== said) $('wish').textContent = said = w; if ($('panel').classList.contains('open')) roster(); fillCard() }
 function frame(t) { requestAnimationFrame(frame); const d = Math.min(.05, (t - last) / 1000 || .016); last = t;
-  /* if frames are slow, lower the resolution */
-  slow = clamp(slow + (d > .03 ? 1 : -.7), 0, 200); if (slow > 120 && sharp > 1 && !document.hidden) { sharp -= .5; slow = 0; layout() }
-  update(d); moveCam(d); render(); if ((hudT -= d) < 0) { hudT = .4; hud() } if ((saveT -= d) < 0 && !stroke) { saveT = 6; saveNow() } }
+  /* if there are fewer than 30 frames a second, lower the resolution */
+  pace = lerp(pace, d, .04); slow = clamp(slow + (pace > .035 ? 1 : -.7), 0, 200); if (slow > 120 && sharp > 1 && !document.hidden) { sharp -= .5; slow = 0; layout() }
+  const t0 = performance.now(); update(d); moveCam(d); render(); work = lerp(work, performance.now() - t0, .05); strain = clamp(work / 18, 1, 2); if ((hudT -= d) < 0) { hudT = .4; hud() } if ((saveT -= d) < 0 && !stroke) { const a = performance.now(); saveNow(); saveT = 6 + Math.min(20, (performance.now() - a) * .5) } }
 function start(d) {
   layout(); const ix = index(); let old = store.get(OLD);
   if (d && d.farm && d.id) openColony(d.id, d.farm);

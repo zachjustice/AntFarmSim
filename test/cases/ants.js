@@ -14,7 +14,7 @@ module.exports = (test, assert) => {
   test('an ant in a pocket that only touches a tunnel at a corner gets out', async ({ run }) => {
     const r = await run(() => {
       const solid = n => f[n] <= 0; let at = -1;
-      for (let j = 12; j < 60 && at < 0; j++) for (let i = 200; i < 440 && at < 0; i++) {
+      for (let j = 12; j < 60 && at < 0; j++) for (let i = 200 + WIDER; i < 440 + WIDER && at < 0; i++) {
         const n = j * GX + i; if (solid(n) || comp[n] !== mainComp) continue; let ok = 1;
         for (let y = 0; y <= 5; y++) for (let x = 0; x <= 5; x++) if ((x || y) && !solid(n + y * GX + x)) ok = 0;
         if (ok) at = n;

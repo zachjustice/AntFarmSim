@@ -1,7 +1,17 @@
 const same = (assert, a, b) => assert.equal(JSON.stringify(a), JSON.stringify(b));
 module.exports = (test, assert) => {
+  test('scaffolding from a save made when the world was smaller is in the same place', async ({ run }) => {
+    const r = await run(() => {
+      for (let x = -200; x < -80; x += 6) dig(x, 400, 70, 1); for (let i = 0; i < 60; i++) dig(48 - i * 3.6, 190 + i * 3.4, 13, 1); rebuildNav(); rebuildRooms(); for (const o of rooms) if (!o.role) setRole(o, 'pantry', 'large enough');
+      for (let k = 0; k < 60; k++) { const o = rooms.find(o => o.plan.some(p => !p.done)); if (!o) break; placeWood(o.plan.find(p => !p.done)) } const where = () => { const l = []; for (let n = 0; n < N; n++) if (wood[n]) l.push(nx(n) + ',' + ny(n) + ',' + wood[n]); return l }, a = where();
+      /* write the scaffolding the way the first version did, with 641 columns */
+      const d = JSON.parse(JSON.stringify(pack())), l = []; let last = 0; for (let n = 0; n < N; n++) if (wood[n]) { const k = (n / GX | 0) * 641 + n % GX - (GX - 641) / 2; l.push(k - last, wood[n]); last = k } d.wood = l; delete d.wide; restore(d); return { a, b: where() };
+    });
+    assert.ok(r.a.length > 50, 'setup'); assert.deepEqual(r.b, r.a);
+  });
+
   /* the browser refuses large entries, as it does when its storage is full */
-  const full = () => { const real = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (String(v).length > 2000) throw new DOMException('full', 'QuotaExceededError'); return real.call(this, k, v) } };
+  const full = () => { const real = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (String(v).length > 1000) throw new DOMException('full', 'QuotaExceededError'); return real.call(this, k, v) } };
 
   test('the menu says saves are blocked when the colony could not be saved', async ({ page, run }) => {
     await run(full); const r = await run(() => { listColonies(); return document.getElementById('saveNote').textContent });

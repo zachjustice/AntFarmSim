@@ -28,7 +28,7 @@ function fitOut(o) { planWood(o); o.floor = o.ground.concat(o.decks); slots(o) }
 /* fit out some rooms again, then remove scaffolding that is in no room's plan */
 function refit(list) { planStamp++; for (const o of rooms) if (list.includes(o) || !o.plan) fitOut(o); else for (const p of o.plan) for (const n of p.nodes) planned[n] = planStamp; clearOldWood() }
 function clearOldWood() { const { i0, i1, j1 } = navBox(); for (let j = 3; j <= j1; j++) for (let n = j * GX + i0; n <= j * GX + i1; n++) if (wood[n] && planned[n] !== planStamp) { wood[n] = 0; weigh(n); dirtyArea(nx(n) - 30, ny(n) - 10, nx(n) + 30, ny(n) + 40); if (rnd() < .4) puff(nx(n), ny(n), '#c08a4e') } }
-const toBuild = () => rooms.filter(o => o.reach && o.plan).flatMap(o => { const p = o.plan.filter(p => !p.done); return p.slice(0, 6 + Math.floor(ants.length / 4)).filter(p => !p.by) });
+const toBuild = () => rooms.filter(o => o.reach && o.plan).flatMap(o => { const p = o.plan.filter(p => !p.done); return p.slice(0, 6 + Math.floor(ants.length / 4)).filter(p => !p.by) });   /* use toPlace(), which keeps this list for a while */
 function placeWood(p) {
   const o = rooms.find(o => o.plan && o.plan.includes(p)); if (!o) return false; const at = o.plan.indexOf(p);
   for (const w of [p, ...o.plan.slice(at + 1, at + 3).filter(w => !w.done && !w.by)]) for (const n of w.nodes) { wood[n] = w.k; weigh(n); puff(nx(n), ny(n), pick(['#c08a4e', '#e0b57a']), 1) }
@@ -46,4 +46,5 @@ function paintWood(q, i0, i1, j0, j1) {
   }
 }
 const packWood = () => { const l = [], { i0, i1, j1 } = navBox(); let last = 0; for (let j = 2; j <= j1; j++) for (let n = j * GX + i0, e = j * GX + i1; n <= e; n++) if (wood[n]) { l.push(n - last, wood[n]); last = n } return l };
-function unpackWood(l) { let n = 0; for (let i = 0; i < (l || []).length; i += 2) { n += l[i]; if (n < N && f[n] > 0) wood[n] = l[i + 1] } }
+/* wide: how many columns the world had when it was saved */
+function unpackWood(l, wide) { let k = 0; for (let i = 0; i < (l || []).length; i += 2) { k += l[i]; const n = (k / wide | 0) * GX + k % wide + (GX - wide) / 2; if (n < N && f[n] > 0) wood[n] = l[i + 1] } }

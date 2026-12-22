@@ -1,5 +1,19 @@
 const same = (assert, a, b) => assert.equal(JSON.stringify(a), JSON.stringify(b));
 module.exports = (test, assert) => {
+  test('updating the paths near a new hole gives the same result as updating all of them', async ({ run }) => {
+    const r = await run(() => {
+      for (let x = -700; x < 700; x += 5) { dig(x, 300, 13, 1); dig(x, 700, 13, 1) } for (let y = 300; y < 700; y += 5) dig(500, y, 13, 1); for (let x = -600; x < 500; x += 120) for (let y = 330; y < 400; y += 6) dig(x, y, 18, 1); rebuildNav(); rebuildRooms();
+      const bad = [], look = () => { const same = new Map(); let c = 0; const cs = new Int32Array(N); for (let n = 0; n < N; n++) if (comp[n]) { if (!same.has(comp[n])) same.set(comp[n], ++c); cs[n] = same.get(comp[n]) } return { dt: dt.slice(), nav: nav.slice(), W: W.slice(), cs, main: same.get(mainComp), doors: JSON.stringify(doors), rooms: rooms.map(o => o.core.length + ':' + o.nodes.length + ':' + o.sig).sort().join() } };
+      let part = 0; const all = navAll; let full = 0; navAll = (...a) => { full++; return all(...a) };
+      for (let k = 0; k < 40; k++) {
+        const x = rnd(-500, 450), y = rnd(330, 720), dx = rnd(-6, 6), dy = rnd(-6, 6), m = k % 5 === 4 ? 26 : 13; for (let i = 0; i < 14; i++) dig(x + dx * i, y + dy * i, m, 1);
+        const was = full; rebuildNav(); if (full === was) part++; rebuildRooms(); const a = look(); dug.all = true; rebuildNav(); const b = look(); for (const q in a) if (typeof a[q] === 'object' ? a[q].some((v, i) => Math.abs(v - b[q][i]) > 1e-4) : a[q] !== b[q]) bad.push(k + ' ' + q);
+        if (k % 10 === 9) { const ids = rooms.map(o => o.sig).sort().join(); rooms = []; rebuildRooms(); if (rooms.map(o => o.sig).sort().join() !== ids) bad.push(k + ' all rooms') }
+      }
+      return { bad, part };
+    });
+    assert.ok(r.part > 20, 'setup: only ' + r.part + ' updates were partial'); assert.deepEqual(r.bad, []);
+  });
   test('a very wide window does not let the player dig or drop food outside the world', { width: 2560, height: 650 }, async ({ run }) => {
     const r = await run(() => { mode = 'dig'; stroke = { fill: false, on: 0, at: { x: 200, y: 400 }, sky: 0, x: -5000, y: 300 }; const n = () => f.reduce((s, v) => s + (v > 0), 0), a = n(); strokeOn({ x: -5000, y: 300 }); const dug = n() - a; strokeEnd(); dropFood(-5000, 'berry'); update(1 / 30); return { dug: dug > 0, food: foods[foods.length - 1].x >= X0 } });
     same(assert, r, { dug: true, food: true });

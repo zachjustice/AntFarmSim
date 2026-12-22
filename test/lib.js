@@ -7,8 +7,8 @@ function serve(root) {
 }
 async function launch(args = []) { const pw = playwright(), exe = ['/usr/bin/google-chrome', '/usr/bin/chromium'].find(f => fs.existsSync(f)); return pw.chromium.launch(exe ? { executablePath: exe, args } : { args }) }
 /* live: keep the main loop running. seed: fixed random numbers */
-async function open(browser, url, { width = 390, height = 780, seed = 1, live = false, manual = false, storage, context } = {}) {
-  const cx = context || await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: true }), page = await cx.newPage(), errors = [];
+async function open(browser, url, { width = 390, height = 780, seed = 1, live = false, manual = false, storage, context, dpr = 2 } = {}) {
+  const cx = context || await browser.newContext({ viewport: { width, height }, deviceScaleFactor: dpr, hasTouch: true }), page = await cx.newPage(), errors = [];
   page.on('pageerror', e => errors.push(String(e.stack || e).slice(0, 400))); await page.route('**/fonts.g*/**', r => r.fulfill({ contentType: 'text/css', body: '' }));
   await page.addInitScript(({ seed, live, manual, storage }) => {
     let s = seed >>> 0; if (seed) Math.random = () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 };
