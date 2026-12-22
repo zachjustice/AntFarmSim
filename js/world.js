@@ -223,23 +223,23 @@ const rolesOf = r => rooms.filter(o => o.role === r && o.reach);
 const dirtyRoom = o => dirtyArea(o.bb.l - 45, o.bb.t - 45, o.bb.r + 45, o.bb.b + 45);
 /* Re-reads the rooms after any digging or filling. A room keeps its role if most of it is still there;
    if a room is split, the bigger half keeps the role. If two rooms merge, the more important role is kept. */
-const seenR = new Int32Array(N), inR = new Int32Array(N); let stampR = 0; const changed = { l: 1e9, r: -1e9, t: 1e9, b: -1e9 };
+const seenR = new Int32Array(N), inR = new Int32Array(N); let stampR = 0, tryR = 0; const changed = { l: 1e9, r: -1e9, t: 1e9, b: -1e9 };
 function rebuildRooms(later) {
   roomsDirty = false; const { i0, i1, j1 } = navBox(), old = rooms, S = ++stampR, found = [], byId = []; for (const o of old) byId[o.id] = o;
   for (let j = 5; j <= j1; j++) for (let s = j * GX + i0, e = j * GX + i1; s <= e; s++) {
     if (dt[s] < CORE || seenR[s] === S) continue; const core = [s]; seenR[s] = S; for (let h = 0; h < core.length; h++) for (let d = 0; d < 8; d++) { const m = core[h] + STEP8[d]; if (m >= GX * 5 && dt[m] >= CORE && seenR[m] !== S) { seenR[m] = S; core.push(m) } }
     /* the room is every spot covered by circles that fit inside it. Circles inside a neighbor's circle add nothing */
-    const nodes = [], id = found.length + 1; let sum = 0;
-    for (const n of core) { const d = dt[n]; let need = true; for (let i = 0; i < 8 && need; i++) if (dt[n + STEP8[i]] >= d + (i > 3 ? 1.414 : 1) - .01) need = false; if (!need) continue; const k = Math.floor(d), dd = d * d; for (let b = -k; b <= k; b++) { const w = Math.floor(Math.sqrt(dd - b * b)), row = n + b * GX; for (let m = Math.max(0, row - w); m <= row + w; m++) if (nav[m] && inR[m] !== S * 1000 + id) { inR[m] = S * 1000 + id; nodes.push(m); sum = (sum + m * 31 + (m * m) % 9973) | 0 } } }
+    const nodes = [], id = ++tryR; let sum = 0;
+    for (const n of core) { const d = dt[n]; let need = true; for (let i = 0; i < 8 && need; i++) if (dt[n + STEP8[i]] >= d + (i > 3 ? 1.414 : 1) - .01) need = false; if (!need) continue; const k = Math.floor(d), dd = d * d; for (let b = -k; b <= k; b++) { const w = Math.floor(Math.sqrt(dd - b * b)), row = n + b * GX; for (let m = Math.max(0, row - w); m <= row + w; m++) if (nav[m] && inR[m] !== id) { inR[m] = id; nodes.push(m); sum = (sum + m * 31 + (m * m) % 9973) | 0 } } }
     if (nodes.length >= ROOM_MIN) found.push({ core, nodes, sig: nodes.length + ':' + sum + ':' + core.length });
   }
   const pairs = []; found.forEach((r, k) => { const c = new Map(); for (const n of r.nodes) { const id = roomOf[n]; if (id) c.set(id, (c.get(id) || 0) + 1) } for (const [id, v] of c) if (byId[id]) pairs.push({ k, o: byId[id], v }) });
   const rank = o => o.role === 'queen' ? 2 : o.role ? 1 : 0; /* if the queen's room was split, the part with the queen in it stays hers */
   const qn = queen ? nearNav(queen.x, queen.y) : -1, hers = p => p.o.role === 'queen' && found[p.k].nodes.includes(qn) ? 1 : 0; pairs.sort((a, b) => rank(b.o) - rank(a.o) || hers(b) - hers(a) || b.v - a.v);
   const taken = new Set(), got = {}; for (const p of pairs) if (!got[p.k] && !taken.has(p.o)) { got[p.k] = p.o; taken.add(p.o) }
-  for (const o of old) if (!taken.has(o)) dirtyRoom(o); roomOf.fill(0); const redo = [], near = bb => bb.l < changed.r + 40 && bb.r > changed.l - 40 && bb.t < changed.b + 40 && bb.b > changed.t - 40;
+  for (const o of old) if (!taken.has(o)) dirtyRoom(o); roomOf.fill(0); const redo = [], near = o => o.bb.l < changed.r + 40 && o.bb.r > changed.l - 40 && o.bb.t < changed.b + 40 && o.bb.b + (o.plan.length ? 310 : 40) > changed.t;   /* a ladder can reach 300 below a room */
   rooms = found.map((r, k) => {
-    const o = got[k] || { id: roomId++, role: null, votes: 0, sent: 0, born: clock, pop: 0, why: '', shrooms: [], items: [], bb: null }, same = o.sig === r.sig && !near(o.bb); for (const n of r.nodes) roomOf[n] = o.id; if (same) return o;
+    const o = got[k] || { id: roomId++, role: null, votes: 0, sent: 0, born: clock, pop: 0, why: '', shrooms: [], items: [], bb: null }, same = o.sig === r.sig && !near(o); for (const n of r.nodes) roomOf[n] = o.id; if (same) return o;
     if (o.bb) dirtyRoom(o); Object.assign(o, r); const bb = o.bb = { l: 1e9, r: -1e9, t: 1e9, b: -1e9 }; let sx = 0, sy = 0; for (const n of o.nodes) { const x = nx(n), y = ny(n); sx += x; sy += y; if (x < bb.l) bb.l = x; if (x > bb.r) bb.r = x; if (y < bb.t) bb.t = y; if (y > bb.b) bb.b = y }
     o.x = sx / o.nodes.length; o.y = sy / o.nodes.length; o.top = bb.t; o.mid = o.core.reduce((a, b) => dt[b] > dt[a] ? b : a);
     o.ground = o.nodes.filter(n => !nav[n + GX] && ny(n) > o.y - 4); if (!o.ground.length) o.ground = [o.mid]; dirtyRoom(o); redo.push(o); return o;
@@ -267,7 +267,7 @@ function slots(o) {
   for (const it of had) { if (it.room !== o) continue; const i = freeSlot(o); if (i < 0) { it.room = null; it.fall = 1 } else { o.items[i] = it; it.slot = i } }
   if (o.role === 'garden') { const g = o.base.filter((s, i) => i % 2 === 0).slice(0, 26); o.shrooms = g.map((s, i) => Object.assign(o.shrooms[i] || { g: rnd(.1, .6), by: null }, { x: s.x, y: s.fy })) } else o.shrooms = [];
   const was = o.fun || []; o.fun = []; if (o.role === 'hobby') for (const s of o.base) if ((s.p || s.fy > low - 12) && !o.fun.some(q => Math.abs(q.x - s.x) < 27 && Math.abs(q.y - s.fy) < 20)) o.fun.push({ x: s.x, y: s.fy, kind: HOBBY[(o.fun.length + (o.look ?? o.id)) % HOBBY.length] });
-  o.fun = o.fun.map(s => was.find(q => q.kind === s.kind && len(q.x - s.x, q.y - s.y) < 14) || s);   /* keep the same seats, because ants may be using them */
+  o.fun = o.fun.map(s => { const q = was.find(q => q.kind === s.kind && len(q.x - s.x, q.y - s.y) < 14); return q ? Object.assign(q, s) : s });   /* keep the same seats, because ants may be using them */
 }
 function freeSlot(o) { for (let i = 0; i < o.slots.length; i++) if (!o.items[i]) return i; return -1 }
 const roomLeft = o => o.slots.length - o.items.filter(Boolean).length;

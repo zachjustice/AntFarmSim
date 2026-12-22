@@ -78,16 +78,17 @@ function getTile(i, j) {
 }
 function blitTile(t) { const x = Math.round((t.i * T - V.l) * V.k), y = Math.round((TOP + t.j * T - V.t) * V.k), s = Math.ceil((T + 2) * V.k) + 1; bc.setTransform(1, 0, 0, 1, 0, 0); if (t.cv.width === s) bc.drawImage(t.cv, x, y); else bc.drawImage(t.cv, x, y, s, s) }
 function paintBack() {
-  frameNo++; const moved = bv.l !== V.l || bv.t !== V.t || bv.k !== V.k, i0 = Math.floor(V.l / T), i1 = Math.floor(V.r / T), j0 = Math.max(0, Math.floor((V.t - TOP) / T)), j1 = Math.floor((V.b - TOP) / T), steady = performance.now() - cam.zoomed > 160, list = [], fresh = [];
+  frameNo++; let moved = bv.l !== V.l || bv.t !== V.t || bv.k !== V.k; const i0 = Math.floor(V.l / T), i1 = Math.floor(V.r / T), j0 = Math.max(0, Math.floor((V.t - TOP) / T)), j1 = Math.floor((V.b - TOP) / T), steady = performance.now() - cam.zoomed > 160, list = [], fresh = [];
   let quota = 1, spare = 1;
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const t = getTile(i, j), blank = !t.k || t.dirty; t.used = frameNo; list.push(t); if (blank || t.k !== V.k && steady && quota > 0) { if (!blank) quota--; else spare = 0; paintTile(t); fresh.push(t) } }
   /* paint one tile just outside the view, so scrolling does not have to stop for it */
   if (spare && steady && !fresh.length) out: for (const [j, a, b] of [[j1 + 1, i0, i1], [j0 - 1, i0, i1]]) for (let i = a - 1; i <= b + 1; i++) { if (j < 0) break; const t = getTile(i, j); t.used = frameNo; if (!t.k || t.k !== V.k) { paintTile(t); break out } }
   if (spare && steady && !fresh.length) out2: for (const i of [i0 - 1, i1 + 1]) for (let j = j0; j <= j1; j++) { const t = getTile(i, j); t.used = frameNo; if (!t.k || t.k !== V.k) { paintTile(t); break out2 } }
+  if (V.t < 4 && fresh.some(t => !t.j)) moved = true;   /* the top row is mixed with the sky, so paint everything again */
   const air = V.t < 4, sky = air && (moved || Math.abs(clock - bv.clock) > .08), q = bc;
   if (sky) { q.save(); if (!moved) { q.setTransform(1, 0, 0, 1, 0, 0); q.beginPath(); q.rect(0, 0, bk.width, Math.ceil((12 - V.t) * V.k)); q.clip() } world(q); drawSky(q); drawMound(q); for (const t of list) if (t.j === 0 || moved) blitTile(t); q.restore(); bv.clock = clock }
   else if (moved) for (const t of list) blitTile(t);
-  if (!moved) for (const t of fresh) if (t.j > 0 || !air) blitTile(t); else bv.clock = -1;
+  if (!moved) for (const t of fresh) blitTile(t);
   Object.assign(bv, { l: V.l, t: V.t, k: V.k });
 }
 /* grass is in front of the ants. It moves slowly, so it has its own small canvas */
@@ -123,7 +124,7 @@ function render() {
 }
 const BUBBLE = {
   z(q) { q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillStyle = '#cfe0ff'; q.font = '800 10px Grandstander,sans-serif'; q.fillText('z', 0, 0); q.font = '800 7px Grandstander,sans-serif'; q.fillText('z', 5, -7) },
-  n(q) { q.strokeStyle = q.fillStyle = '#ffe08a'; q.lineWidth = 1.5; q.beginPath(); q.moveTo(2, 0); q.lineTo(2, -9); q.quadraticCurveTo(3, -6, 6, -6); q.stroke(); q.beginPath(); q.ellipse(0, 0, 2.6, 2, -.3, 0, TAU); q.fill() },
+  n(q) { q.lineJoin = 'round'; q.strokeStyle = q.fillStyle = '#ffe08a'; q.lineWidth = 1.5; q.beginPath(); q.moveTo(2, 0); q.lineTo(2, -9); q.quadraticCurveTo(3, -6, 6, -6); q.stroke(); q.beginPath(); q.ellipse(0, 0, 2.6, 2, -.3, 0, TAU); q.fill() },
   h(q) { heart(q, 0, 0, 4.6, '#ff5c8d') }
 };
 function stampBubble(a) {
