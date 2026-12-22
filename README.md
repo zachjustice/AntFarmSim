@@ -1,54 +1,64 @@
 # Pocket ant farm
 
-A cartoon ant farm that runs in the browser. You dig the tunnels and leave the food; the ants decide what to do with it all.
+An ant farm game that runs in the browser. You dig tunnels and drop food. The ants run the colony.
 
-There's no build step and nothing to install. It's plain HTML, CSS and JavaScript on one canvas, so GitHub Pages can serve the repo as it is.
+It is plain HTML, CSS and JavaScript. There is no build step.
 
-## Playing
+## Controls
 
 | Mode | What it does |
 | --- | --- |
-| **Move** | Drag to look around. Tap an ant to see how it's doing and give it a name, or tap treasure to read about it. |
-| **Dig** | Drag in the dirt to dig. Circle or scribble to open a room. |
-| **Fill** | Drag to pack dirt back in. |
+| Move | Drag to scroll. Tap an ant to see its stats or name it. Tap treasure to see what it is. |
+| Dig | Drag in the dirt to dig. Draw a circle to make a room. |
+| Fill | Drag to add dirt. |
 
-In every mode, a single tap above the ground drops food. Hold your finger down to see what's next and where it will land, and slide away to cancel.
+- Tap above the ground to drop food. This works in every mode. Hold to see the next food and where it will land. Drag to cancel.
+- Drag with two fingers to scroll. Pinch to zoom.
+- With a mouse, use the wheel to scroll. Hold Ctrl and use the wheel to zoom.
+- The crown button moves the view to the queen.
+- Keys `1`, `2` and `3` change the mode. The arrow keys scroll.
 
-Pinch, or hold Ctrl and scroll, to zoom. Two fingers scroll in any mode. The crown finds the queen. On a keyboard, `1` `2` `3` switch modes and the arrow keys scroll.
+## How it works
 
-- **Rooms** are any spot that's wide enough. Scouts look a new one over and pick a job for it, based on how deep it is and how close it is to the entrance and the queen.
-- **Treasure** is buried all over. Dig one up and it drops into the tunnel, and the ants carry it to a treasure room once they have one.
-- **Hobby rooms** are where worn-out ants go to dance, paint, knit and play checkers.
-- **Tall rooms** get scaffolding. Diggers carry down twigs and build floors, which hold more food, beds, babies or treasure.
-- **The world grows** as you dig towards its edges.
-- **Small colonies only settle so much nest.** Anything past that stays dark and cobwebbed, with a sign saying how many ants it needs.
-- **Filling** can shrink, split or remove rooms. The colony hands the important jobs to other rooms, and digs its own way out if you seal it in.
-- **Colonies** save by themselves in the browser every few seconds. The menu starts new ones and switches between them.
+- A wide enough space counts as a room. Ants check each new room and choose a use for it. The choice depends on its depth, its size, and its distance from the entrance and the queen.
+- Treasure is buried in the dirt. Digging it up drops it into the tunnel. Ants carry it to the treasure room if there is one.
+- Working lowers an ant's fun level. When it is low, the ant goes to a hobby room.
+- Ants build scaffolding in tall rooms. This adds floors.
+- The area you can explore gets bigger as the nest gets bigger.
+- A small colony uses only part of a large nest. Unused rooms are dark and show how many ants are needed.
+- Filling can shrink, split or remove a room. If an important room is removed, another room takes its role. If the entrance is blocked, the ants dig a new one.
+- The limit is 500 ants.
+- Colonies are saved in the browser every few seconds. Use the menu to start a new colony or open another one.
 
-## Running it locally
+## Run it locally
 
 ```sh
 python3 -m http.server
 ```
 
-Then open http://localhost:8000. Opening `index.html` directly works too.
+Open http://localhost:8000. You can also open `index.html` directly.
 
-## Putting it on GitHub Pages
+## GitHub Pages
 
-In the repo, go to **Settings > Pages**, choose **Deploy from a branch**, then pick `main` and `/ (root)`.
+Go to Settings > Pages. Choose "Deploy from a branch". Pick `main` and `/ (root)`.
 
-## Where things are
+## Files
 
-| File | What's in it |
+| File | Contents |
 | --- | --- |
-| `js/world.js` | The dirt, path finding, rooms and their roles, and how much nest the colony has settled |
-| `js/loot.js` | Buried treasure and what it says about itself |
-| `js/build.js` | Scaffolding in tall rooms |
-| `js/ants.js` | Ants and their jobs, brood, food, the beetle, and the simulation tick |
-| `js/draw.js` | Soil tiles, sprites, sky and the frame |
-| `js/save.js` | Saving, loading and switching colonies |
-| `js/ui.js` | Camera, touch and mouse, panels, and the main loop |
+| `js/world.js` | Dirt, path finding, rooms, and which parts of the nest are in use |
+| `js/loot.js` | Treasure |
+| `js/build.js` | Scaffolding |
+| `js/ants.js` | Ants, jobs, eggs, food, the beetle, and the simulation step |
+| `js/draw.js` | Drawing |
+| `js/save.js` | Saving and loading |
+| `js/ui.js` | Camera, input, panels, and the main loop |
 
-The scripts are ordinary `<script>` tags that share globals and load in that order.
+The scripts share global variables and must load in the order listed in `index.html`.
 
-Some numbers worth playing with are `AREA0` and `AREA_EACH` (nest size per ant) and `MAX_ANTS` in `world.js`, and `TUN` (tunnel width) in the same file. `TALL` in `build.js` is how tall a room has to be before it gets scaffolding.
+Settings you can change:
+
+- `MAX_ANTS` in `world.js`: the most ants a colony can have.
+- `AREA0` and `AREA_EACH` in `world.js`: how much nest a colony can use.
+- `TUN` in `world.js`: tunnel width.
+- `TALL` in `build.js`: how tall a room must be to get scaffolding.

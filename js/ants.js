@@ -1,4 +1,4 @@
-/* Everything that lives in the farm: ants and their jobs, brood, food, dirt clumps and one nosy beetle. */
+/* Ants and their jobs, brood, food, dirt clumps and the beetle. */
 
 let items = [], foods = [], ants = [], parts = [], trail = [], queen = null, bug = null, shaft = null;
 let bugT = 80, seedT = 30, day = .3, clock = 0, DT = .016, menuI = 0, uid = 1, stroke = null;
@@ -10,7 +10,7 @@ const KIND = {
   berry: { n: 'strawberry', col: '#e8324a', bites: 12 }, cookie: { n: 'cookie', col: '#d99a4e', bites: 14 }, cheese: { n: 'cheese', col: '#ffc933', bites: 14 }, melon: { n: 'melon', col: '#ff5b6e', bites: 18 },
   sugar: { n: 'sugar', col: '#f4f7ff', bites: 9 }, grape: { n: 'grapes', col: '#8a5bd6', bites: 10 }, seed: { n: 'seed', col: '#c8a05a', bites: 4 }, shroom: { n: 'mushroom', col: '#f3d6c0', bites: 1 }
 };
-const THING = { food: 'some food', egg: 'an egg', larva: 'a larva', pupa: 'a cocoon', dirt: 'a clump of dirt', loot: 'treasure', twig: 'a twig', husk: 'a scrap', body: 'a fallen friend' };
+const THING = { food: 'some food', egg: 'an egg', larva: 'a larva', pupa: 'a cocoon', dirt: 'a clump of dirt', loot: 'treasure', twig: 'a twig', husk: 'a food scrap', body: 'a dead ant' };
 const MENU = ['berry', 'cookie', 'melon', 'cheese', 'grape', 'sugar'];
 function dropFood(x, kind, o = {}) { const k = kind || MENU[menuI++ % MENU.length]; foods.push({ id: uid++, kind: k, x: clamp(x, B.l + 20, B.r - 20), y: Math.max(V.t - 20, -230), vy: 60, falling: 1, n: KIND[k].bites, max: KIND[k].bites, known: 0, squash: 0, rot: rnd(-.2, .2), ...o }); if (foods.length > 40) foods.shift() }
 function puff(x, y, col, slow) { if (parts.length < 260) parts.push({ x, y, vx: rnd(-40, 40) * (slow ? .7 : 1), vy: rnd(-70, -10) * (slow ? .6 : 1), life: rnd(.4, .9), col, r: rnd(1.2, 3), g: slow ? 40 : 240 }) }
@@ -20,20 +20,20 @@ function gone(it) { lift(it); if (it.held) it.held.carry = null; it.dead = 1; co
 
 /* ───────── ants ───────── */
 const JOB = {
-  queen: { n: 'Queen', one: 'Queen', d: 'Lays every egg in the colony' },
-  nurse: { n: 'Nurses', one: 'Nurse', d: 'Feed the queen, carry eggs, raise larvae. Usually the youngest ants' },
-  digger: { n: 'Diggers', one: 'Digger', d: 'Haul dirt and treasure, and build scaffolding in tall rooms' },
-  forager: { n: 'Foragers', one: 'Forager', d: 'Scout the grass and leave scent trails to food' },
-  guard: { n: 'Guards', one: 'Guard', d: 'Watch the entrance and chase off beetles' },
-  cleaner: { n: 'Cleaners', one: 'Cleaner', d: 'Take scraps and the dead to the trash heap' },
-  gardener: { n: 'Gardeners', one: 'Gardener', d: 'Grow mushrooms for the pantry' }
+  queen: { n: 'Queen', one: 'Queen', d: 'Lays the eggs.' },
+  nurse: { n: 'Nurses', one: 'Nurse', d: 'Feed the queen and the larvae. Move the eggs.' },
+  digger: { n: 'Diggers', one: 'Digger', d: 'Move dirt and treasure. Build scaffolding.' },
+  forager: { n: 'Foragers', one: 'Forager', d: 'Find food and bring it to the nest.' },
+  guard: { n: 'Guards', one: 'Guard', d: 'Guard the entrance. Chase beetles away.' },
+  cleaner: { n: 'Cleaners', one: 'Cleaner', d: 'Move food scraps and dead ants to the trash room.' },
+  gardener: { n: 'Gardeners', one: 'Gardener', d: 'Grow mushrooms for food.' }
 };
 const NAMES = 'Pip,Biscuit,Dot,Marbles,Tater,Clementine,Beans,Olive,Waffles,Juniper,Crumb,Moss,Pickle,Tully,Fig,Nugget,Hazel,Bramble,Sprout,Mochi,Otis,Pebble,Dill,Peach,Boots,Clover,Noodle,Rusty,Maple,Ziggy,Fern,Button,Radish,Poppy,Gus,Toast,Sesame,Twig,Ginger,Pudding,Ollie,Saffron,Bean,Midge,Cricket,Tilly,Barley,Plum,Socks,Acorn,Lentil,Birdie,Cocoa,Fennel,Wren,Muffin,Basil,Turnip,Domino,Honey,Scout,Truffle,Cashew,Goose,Minnow,Paprika,Rolo,Sorrel,Tango,Umber,Velvet,Widget,Yam,Zest,Kiwi,Lark,Nettle,Pesto,Quill,Rhubarb,Smudge,Thistle,Bun,Comet,Dumpling,Echo,Flea,Gravy,Hopper,Inky,Jellybean,Kernel'.split(',');
 const ROYAL = ['Queen Marigold', 'Queen Beatrix', 'Queen Tallulah', 'Queen Persimmon', 'Queen Dolores', 'Queen Clementine', 'Queen Antoinette', 'Queen Bertha'];
 const NOSTATS = () => ({ food: 0, dirt: 0, fed: 0, eggs: 0, bugs: 0, tidy: 0, shrooms: 0, loot: 0, built: 0 });
 function freshName(job) { if (job === 'queen') return pick(ROYAL); const used = new Set(ants.map(a => a.name)), l = NAMES.filter(n => !used.has(n)); return l.length ? pick(l) : pick(NAMES) + ' ' + pick(['II', 'III', 'Jr.']) }
 function newAnt(job, x, y, o = {}) {
-  const a = { id: uid++, job, next: null, x, y, px: x, py: y, ux: 0, uy: -1, face: 1, dir: 1, sx: 1, vx: 0, vy: 0, phase: rnd(9), age: 0, life: rnd(1900, 3400), e: rnd(.6, 1), tired: rnd(.7), starve: 0, sp: rnd(.86, 1.16), pause: 0, cool: rnd(4), carry: null, res: null, goal: null, visit: null, bub: null, bubT: 0, sleep: 0, act: 0, moving: 0, fed: .7, hue: rnd(), doing: 'Settling in', st: NOSTATS(), mine: 0, fun: rnd(.4, 1), hob: pick(HOBBY), at: null, piece: null, ...o };
+  const a = { id: uid++, job, next: null, x, y, px: x, py: y, ux: 0, uy: -1, face: 1, dir: 1, sx: 1, vx: 0, vy: 0, phase: rnd(9), age: 0, life: rnd(1900, 3400), e: rnd(.6, 1), tired: rnd(.7), starve: 0, sp: rnd(.86, 1.16), pause: 0, cool: rnd(4), carry: null, res: null, goal: null, visit: null, bub: null, bubT: 0, sleep: 0, act: 0, moving: 0, fed: .7, hue: rnd(), doing: 'Waiting', st: NOSTATS(), mine: 0, fun: rnd(.4, 1), hob: pick(HOBBY), at: null, piece: null, ...o };
   a.name = a.name || freshName(job); a.brain = brain(a); ants.push(a); if (job === 'queen') queen = a; return a;
 }
 const say = (a, b, t = 1.6) => { a.bub = b; a.bubT = t };
@@ -43,7 +43,7 @@ const free = a => { if (a.res && a.res.by === a) a.res.by = null; a.res = null; 
 function grab(a, it) { lift(it); it.held = a; it.by = null; it.fall = 0; a.carry = it; a.res = null }
 function* wait(a, t) { a.moving = 0; while (t > 0) { t -= DT; yield } }
 function speed(a) { let s = 45 * a.sp; if (a.job === 'queen') s = 15; if (a.age < 60 && a.job !== 'queen') s *= .8; if (a.carry) s *= a.carry.type === 'loot' ? .55 : .82; s *= a.fun > .6 ? 1.08 : a.fun < .1 ? .9 : 1; if (a.e < .12) s *= .6; if (a.rush) s *= 1.55; return s }
-/* Walk to a node. Ends early (false) if called away or the way is filled in; `stop` lets a scout react to what it smells */
+/* Walk to a node. Ends early (false) if called away or the way is filled in; `stop` ends the walk early, for example when a forager finds food */
 function* walk(a, goal, stop) {
   const s = nearNav(a.x, a.y); if (s < 0 || goal < 0) { yield* wait(a, .6); return false }
   while (thinking <= 0) { a.moving = 0; yield }   /* route planning gets a few milliseconds a frame, and ants queue for it */
@@ -63,10 +63,10 @@ function* walk(a, goal, stop) {
   }
   a.moving = 0; return true;
 }
-/* stuck under new dirt, or cut off from home: push straight through to the nearest settled tunnel */
+/* if an ant is under new dirt or cut off from the queen, it digs straight to the nearest tunnel in use */
 const trapped = a => { const n = nearNav(a.x, a.y, 2); return n < 0 || comp[n] !== mainComp && !onTop(a) };
 function* burrow(a) {
-  a.doing = 'Digging itself out'; let to = -1, bd = 1e9; for (const n of tunnels) { const d = (nx(n) - a.x) ** 2 + (ny(n) - a.y) ** 2; if (d < bd) { bd = d; to = n } }
+  a.doing = 'Digging out of the dirt'; let to = -1, bd = 1e9; for (const n of tunnels) { const d = (nx(n) - a.x) ** 2 + (ny(n) - a.y) ** 2; if (d < bd) { bd = d; to = n } }
   if (to < 0) { yield* wait(a, 1); return } say(a, '!', 1);
   for (let t = 0; t < 40; t += DT) {
     const dx = nx(to) - a.x, dy = ny(to) - a.y, d = Math.hypot(dx, dy), s = 24 * DT; a.moving = 1; if (d <= s) { a.x += dx; a.y += dy; break }
@@ -96,7 +96,7 @@ function* deliver(a) {
   else if (t === 'dirt') {
     const d = near(a, doors) || { x: a.x }, spread = 26 + Math.min(90, digs / 40);
     if (yield* walk(a, surf(d.x + pick([-1, 1]) * rnd(26, 46 + spread)))) { a.carry = null; gone(it); a.st.dirt++; if (moundAt(a.x) < 46) heap(a.x, 4.2); for (let i = 0; i < 5; i++) puff(a.px + rnd(-4, 4), a.py - 6, '#b5643a'); yield* wait(a, .35) } else dropHere(a);
-  } else if (t === 'loot') { a.doing = `Lugging the ${FIND[it.kind].n.toLowerCase()} home`; if (yield* storeIn(a, () => rolesOf('treasure'))) { it.by1 = a.name; a.st.loot++; say(a, 'h') } else dropHere(a) }
+  } else if (t === 'loot') { a.doing = `Carrying a ${FIND[it.kind].n.toLowerCase()}`; if (yield* storeIn(a, () => rolesOf('treasure'))) { it.by1 = a.name; a.st.loot++; say(a, 'h') } else dropHere(a) }
   else if (t === 'twig') {
     const p = a.piece && !a.piece.done ? a.piece : near(a, toBuild()); if (!p) { gone(it); return } a.piece = p; p.by = a; a.doing = 'Building scaffolding';
     if ((yield* walk(a, nearNav(p.x, p.y))) && a.piece) { a.act = 1; yield* wait(a, .9); a.act = 0; const q = a.piece; if (a.carry) gone(it); if (q && placeWood(q)) a.st.built++ } else if (a.carry) dropHere(a);
@@ -104,24 +104,24 @@ function* deliver(a) {
   else { const d = near(a, doors) || { x: a.x }; if (yield* walk(a, surf(d.x + pick([-1, 1]) * rnd(120, 180)))) { a.carry = null; a.st.tidy++; it.held = null; it.top = 1; it.x = a.px; it.y = 0; it.t = 0 } else dropHere(a) }
 }
 function* rest(a) {
-  a.doing = 'Off to bed'; const o = near(a, rolesOf('bunks')) || pick(rooms.filter(r => r.reach && r.role !== 'trash')); if (o && !(yield* walk(a, pick(o.floor)))) return;
-  a.doing = 'Napping'; a.sleep = rnd(7, 13); while (a.sleep > 0) { a.sleep -= DT; a.moving = 0; if (a.visit || trapped(a)) { a.sleep = 0; return } if (a.bubT <= 0) say(a, 'z', 2); yield } a.tired = 0;
+  a.doing = 'Going to sleep'; const o = near(a, rolesOf('bunks')) || pick(rooms.filter(r => r.reach && r.role !== 'trash')); if (o && !(yield* walk(a, pick(o.floor)))) return;
+  a.doing = 'Sleeping'; a.sleep = rnd(7, 13); while (a.sleep > 0) { a.sleep -= DT; a.moving = 0; if (a.visit || trapped(a)) { a.sleep = 0; return } if (a.bubT <= 0) say(a, 'z', 2); yield } a.tired = 0;
 }
 function* eat(a) {
-  a.doing = 'Getting a snack'; const it = larder(a); if (!it) { a.e += .02; yield* wait(a, 1); return } reserve(a, it);
+  a.doing = 'Going to eat'; const it = larder(a); if (!it) { a.e += .02; yield* wait(a, 1); return } reserve(a, it);
   if ((yield* toItem(a, it)) && it.by === a) {
     a.doing = 'Eating ' + KIND[it.kind].n; for (let t = 0; t < 1.8; t += DT) { a.act = 1; yield } a.act = 0; a.e = 1; a.starve = 0;
     if (!it.dead) { if (rnd() < .55) { const { x, y } = it; gone(it); if (rnd() < .45) items.push(item('husk', x, y - 2, { fall: 1, col: KIND[it.kind].col })) } else it.by = null }
   } free(a);
 }
 function* idle(a) {
-  /* anyone with nothing better to do helps tidy up */
+  /* idle ants help move dirt, food and treasure */
   if (a.job !== 'guard' && rnd() < .55) {
     const it = near(a, avail(a, i => !i.fall && (i.type === 'dirt' || i.type === 'food' && !i.room && canStore() || i.type === 'loot' && wantsLoot(i))));
-    if (it) { a.doing = it.type === 'dirt' ? 'Helping clear dirt' : it.type === 'loot' ? 'Fetching treasure' : 'Tidying up food'; if (yield* fetch1(a, it)) yield* deliver(a); return }
+    if (it) { a.doing = it.type === 'dirt' ? 'Getting dirt' : it.type === 'loot' ? 'Getting treasure' : 'Getting loose food'; if (yield* fetch1(a, it)) yield* deliver(a); return }
   }
   if (a.job !== 'guard' && a.job !== 'nurse' && rnd() < .5 && (yield* buildUp(a))) return;
-  a.doing = pick(['Wandering about', 'Taking a stroll', 'Looking for something to do', 'Checking on everyone']);
+  a.doing = 'Walking around';
   const home = { nurse: ['nursery', 'queen'], guard: ['guards'], gardener: ['garden'], cleaner: ['pantry', 'trash'], digger: null, forager: ['pantry'] }[a.job]; let o = null;
   if (home && rnd() < .6) o = pick(home.flatMap(rolesOf)); const n = o ? pick(o.floor) : tunnels.length ? pick(tunnels) : surf(0);
   yield* walk(a, n); if (rnd() < .35) { a.act = 1; yield* wait(a, rnd(.8, 1.6)); a.act = 0 } else yield* wait(a, rnd(.6, 2.8));
@@ -129,25 +129,25 @@ function* idle(a) {
 const wantsLoot = i => !i.room && rolesOf('treasure').some(o => roomLeft(o) > 0);
 /* bring one twig down from the grass and fix it in place */
 function* buildUp(a) {
-  if (!doors.length) return false; const p = near(a, toBuild()); if (!p) return false; a.piece = p; p.by = a; a.doing = 'Looking for a good twig';
+  if (!doors.length) return false; const p = near(a, toBuild()); if (!p) return false; a.piece = p; p.by = a; a.doing = 'Getting a twig';
   if (!(yield* walk(a, surf(near(a, doors).x + pick([-1, 1]) * rnd(40, 130))))) return true; a.act = 1; yield* wait(a, .9); a.act = 0; const it = item('twig', a.x, a.y, { held: a }); items.push(it); a.carry = it; yield* deliver(a); return true;
 }
-/* all work and no play makes a slow ant */
-const FUNNY = { music: 'Dancing to the gramophone', paint: 'Painting a self-portrait', checkers: 'Playing checkers', ball: 'Kicking a ball about', knit: 'Knitting six little socks', book: 'Reading a very small book' };
+/* ants with low fun go to the hobby room */
+const PLAYING = { music: 'Dancing', paint: 'Painting', checkers: 'Playing checkers', ball: 'Playing with a ball', knit: 'Knitting', book: 'Reading' };
 function* relax(a) {
-  const o = near(a, rolesOf('hobby')); if (!o) return false; a.doing = 'Off to the hobby room'; const open = o.fun.filter(s => ants.filter(b => b.at === s).length < SEATS[s.kind]), s = open.find(s => s.kind === a.hob) || pick(open);
+  const o = near(a, rolesOf('hobby')); if (!o) return false; a.doing = 'Going to the hobby room'; const open = o.fun.filter(s => ants.filter(b => b.at === s).length < SEATS[s.kind]), s = open.find(s => s.kind === a.hob) || pick(open);
   const seat = s ? ants.filter(b => b.at === s).length : 0, off = !s ? 0 : s.kind === 'music' ? [-15, 15, -25, 25, 9][seat] : s.kind === 'checkers' || s.kind === 'ball' ? [-12, 12][seat] : -11; if (s) a.at = s;
-  if (!(yield* walk(a, s ? nearNav(s.x + off, s.y - 4) : pick(o.floor)))) return true; a.doing = s ? FUNNY[s.kind] : 'Watching the others have fun'; if (s) a.dir = off > 0 ? -1 : 1;
+  if (!(yield* walk(a, s ? nearNav(s.x + off, s.y - 4) : pick(o.floor)))) return true; a.doing = s ? PLAYING[s.kind] : 'Resting in the hobby room'; if (s) a.dir = off > 0 ? -1 : 1;
   for (let t = rnd(11, 19); t > 0; t -= DT) { a.moving = 0; if (a.visit || trapped(a)) break; a.fun = Math.min(1, a.fun + DT / (s ? 13 : 24)); a.act = s && s.kind === 'music' ? 3 : (clock + a.id) % 2.4 < 1.2 ? 1 : 0; if (a.bubT <= 0 && rnd() < DT * .5) say(a, s && s.kind === 'music' ? 'n' : 'h', 1.4); yield }
   a.act = 0; a.at = null; return true;
 }
 function* inspect(a) {
-  const o = a.visit; a.visit = null; if (!rooms.includes(o)) return; a.doing = 'Checking out a new room'; a.rush = 1; const ok = yield* walk(a, pick(o.floor)); a.rush = 0;
+  const o = a.visit; a.visit = null; if (!rooms.includes(o)) return; a.doing = 'Checking a new room'; a.rush = 1; const ok = yield* walk(a, pick(o.floor)); a.rush = 0;
   if (!ok) { o.sent = Math.max(0, o.sent - 1); return }
   for (let k = 0; k < 2; k++) { say(a, '?', 1.3); a.act = 1; yield* wait(a, rnd(.5, .9)); a.act = 0; yield* walk(a, pick(o.floor)) } o.votes++;
 }
 const canStore = () => [...rolesOf('pantry'), ...rolesOf('queen')].reduce((s, o) => s + roomLeft(o), 0) - ants.filter(a => a.goal && a.goal.max || a.carry && a.carry.type === 'food').length > 0;
-/* a bigger colony sends scouts further from home */
+/* larger colonies search for food further away */
 const forageRange = () => 230 + ants.length * 5;
 const inRange = q => doors.length && Math.abs(near({ x: q.x, y: 0 }, doors).x - q.x) < forageRange();
 const JOBS = {
@@ -158,23 +158,23 @@ const JOBS = {
     if (!canStore()) return false; let q = target();
     if (!q) {
       if (ants.filter(b => b.scout).length >= Math.min(24, Math.max(2, Math.ceil(ants.length * .14)))) return false;
-      a.scout = 1; a.doing = 'Scouting the grass'; const R = forageRange();
+      a.scout = 1; a.doing = 'Looking for food'; const R = forageRange();
       for (let k = 0; k < 3 && !q; k++) { yield* walk(a, surf(pick(doors.length ? doors : [{ x: 0 }]).x + rnd(-R, R)), smell); if (a.visit) break; q = target(); if (!q) { a.act = 1; yield* wait(a, rnd(.3, 1)); a.act = 0 } } a.scout = 0; if (!q) return true;
     }
-    a.goal = q; a.doing = 'Heading for the ' + KIND[q.kind].n; if (!q.known && a.knows !== q.id) say(a, '!', 1.2); a.knows = q.id;
+    a.goal = q; a.doing = 'Going to the ' + KIND[q.kind].n; if (!q.known && a.knows !== q.id) say(a, '!', 1.2); a.knows = q.id;
     const side = Math.sign(a.x - q.x) || 1; if (!(yield* walk(a, surf(q.x + side * rnd(3, 11)), () => q.n <= 0))) { a.goal = null; return true }
     a.act = 1; yield* wait(a, rnd(.5, .9)); a.act = 0; if (q.n <= 0) { a.goal = null; return true }
     q.n--; q.squash = .25; a.e = Math.max(a.e, .9); const it = item('food', a.x, a.y, { kind: q.kind, held: a }); items.push(it); a.carry = it; a.goal = null; a.lay = 1; for (let i = 0; i < 3; i++) puff(a.px, a.py - 6, KIND[q.kind].col);
     yield* deliver(a); a.lay = 0; q.known = 1; return true;
   },
   *digger(a) {
-    const it = near(a, avail(a, i => i.type === 'loot' && !i.fall && wantsLoot(i))) || rnd() < .5 && near(a, avail(a, i => i.type === 'dirt' && !i.fall)); if (!it) { if (yield* buildUp(a)) return true; return false } a.doing = it.type === 'loot' ? 'Fetching treasure' : 'Fetching loose dirt'; if (yield* fetch1(a, it)) yield* deliver(a); return true },
+    const it = near(a, avail(a, i => i.type === 'loot' && !i.fall && wantsLoot(i))) || rnd() < .5 && near(a, avail(a, i => i.type === 'dirt' && !i.fall)); if (!it) { if (yield* buildUp(a)) return true; return false } a.doing = it.type === 'loot' ? 'Getting treasure' : 'Getting dirt'; if (yield* fetch1(a, it)) yield* deliver(a); return true },
   *nurse(a) {
     const nur = rolesOf('nursery').some(o => roomLeft(o) > 0); let it;
     if (queen && queen.fed < (ants.length > 120 ? .8 : .55) && ants.filter(b => b !== a && b.goal === queen).length < 1 + ants.length / 90) {
       const m = larder(a);
       if (m) {
-        a.goal = queen; a.doing = 'Bringing the queen dinner';
+        a.goal = queen; a.doing = 'Feeding the queen';
         if (yield* fetch1(a, m)) { a.goal = queen; if (yield* walk(a, nearNav(queen.x + pick([-14, 14]), queen.y))) { gone(m); a.carry = null; a.st.fed++; queen.fed = Math.min(1, queen.fed + .5); say(a, 'h'); say(queen, 'h'); a.act = 1; yield* wait(a, 1); a.act = 0 } else yield* deliver(a) }
         a.goal = null; return true;
       }
@@ -194,17 +194,17 @@ const JOBS = {
     it = near(a, avail(a, i => isBrood(i) && !i.fall && (!i.room || nur && i.room.role !== 'nursery')));
     if (it && (nur || !it.room)) { a.doing = 'Moving the babies'; if (yield* fetch1(a, it)) yield* deliver(a); return true }
     it = pick(items.filter(i => isBrood(i) && !i.held && settledAt(i)));
-    if (it && rnd() < .75) { a.doing = 'Fussing over the babies'; if (yield* toItem(a, it)) { a.act = 1; yield* wait(a, rnd(1, 2)); a.act = 0; if (rnd() < .2) say(a, 'h', 1) } return true }
+    if (it && rnd() < .75) { a.doing = 'Tending the babies'; if (yield* toItem(a, it)) { a.act = 1; yield* wait(a, rnd(1, 2)); a.act = 0; if (rnd() < .2) say(a, 'h', 1) } return true }
     return false;
   },
   *guard(a) {
     const alarm = () => bug && bug.seen && !bug.flee;
-    if (alarm()) { a.doing = 'Chasing off a beetle'; a.rush = 1; say(a, '!', 1); const x = bug.x + Math.sign(a.x - bug.x || 1) * 16; yield* walk(a, surf(x), () => !alarm() || Math.abs(bug.x - x) > 26); a.rush = 0; if (bug && Math.abs(bug.x - a.x) < 34) { a.dir = Math.sign(bug.x - a.x) || 1; a.act = 1; yield* wait(a, .3); a.act = 0 } return true }
-    if (rnd() < .3 && rolesOf('guards').length) { a.doing = 'Resting at the guard post'; yield* walk(a, pick(pick(rolesOf('guards')).floor), alarm); yield* wait(a, rnd(1, 3)); return true }
-    const d = pick(doors); if (!d) return false; a.doing = 'Keeping watch'; yield* walk(a, surf(d.x + pick([-1, 1]) * rnd(20, 44)), alarm);
+    if (alarm()) { a.doing = 'Chasing a beetle'; a.rush = 1; say(a, '!', 1); const x = bug.x + Math.sign(a.x - bug.x || 1) * 16; yield* walk(a, surf(x), () => !alarm() || Math.abs(bug.x - x) > 26); a.rush = 0; if (bug && Math.abs(bug.x - a.x) < 34) { a.dir = Math.sign(bug.x - a.x) || 1; a.act = 1; yield* wait(a, .3); a.act = 0 } return true }
+    if (rnd() < .3 && rolesOf('guards').length) { a.doing = 'Resting in the guard room'; yield* walk(a, pick(pick(rolesOf('guards')).floor), alarm); yield* wait(a, rnd(1, 3)); return true }
+    const d = pick(doors); if (!d) return false; a.doing = 'Guarding the entrance'; yield* walk(a, surf(d.x + pick([-1, 1]) * rnd(20, 44)), alarm);
     for (let t = rnd(2, 6); t > 0 && !a.visit && !alarm(); t -= DT) { a.moving = 0; if (rnd() < DT * .5) a.dir *= -1; yield } return true;
   },
-  *cleaner(a) { const it = near(a, avail(a, i => (i.type === 'husk' || i.type === 'body') && !i.fall && !i.top && !(i.room && i.room.role === 'trash'))); if (!it) return false; a.doing = 'Taking out the trash'; if (yield* fetch1(a, it)) yield* deliver(a); return true },
+  *cleaner(a) { const it = near(a, avail(a, i => (i.type === 'husk' || i.type === 'body') && !i.fall && !i.top && !(i.room && i.room.role === 'trash'))); if (!it) return false; a.doing = 'Getting trash'; if (yield* fetch1(a, it)) yield* deliver(a); return true },
   *gardener(a) {
     const o = near(a, rolesOf('garden')); if (!o || !o.shrooms.length) return false; const s = o.shrooms.reduce((b, q) => !q.by && (!b || q.g > b.g) ? q : b, null); if (!s) return false; s.by = a; a.doing = 'Tending the mushrooms';
     if (yield* walk(a, nearNav(s.x + pick([-6, 6]), s.y - 3))) {
@@ -215,8 +215,8 @@ const JOBS = {
 };
 function* reign(a) {
   const o = rolesOf('queen')[0];
-  if (o && (Math.abs(a.x - o.x) > 12 || roomOf[nodeAt(a.x, a.y)] !== o.id)) { a.doing = 'Moving to her chamber'; yield* walk(a, o.floor.reduce((b, n) => Math.abs(nx(n) - o.x) < Math.abs(nx(b) - o.x) ? n : b)); yield* wait(a, 1); return }
-  a.doing = o ? 'Holding court' : 'Waiting for a chamber'; yield* wait(a, rnd(5, 9) / (1 + ants.length / 110)); const brood = items.filter(isBrood).length;
+  if (o && (Math.abs(a.x - o.x) > 12 || roomOf[nodeAt(a.x, a.y)] !== o.id)) { a.doing = 'Walking to her room'; yield* walk(a, o.floor.reduce((b, n) => Math.abs(nx(n) - o.x) < Math.abs(nx(b) - o.x) ? n : b)); yield* wait(a, 1); return }
+  a.doing = o ? 'Resting' : 'Waiting for a room'; yield* wait(a, rnd(5, 9) / (1 + ants.length / 110)); const brood = items.filter(isBrood).length;
   if (o && a.fed > .2 && ants.length + brood < popCap() && brood < Math.min(6 + rolesOf('nursery').length * 14, 4 + ants.length * .6)) {
     a.doing = 'Laying an egg'; for (let t = 0; t < 1.2; t += DT) { a.act = 2; yield } a.act = 0; const e = item('egg', a.px - a.dir * 20, a.py - 7, { fall: 1 }); if (!put(o, e)) e.room = null; items.push(e); a.fed -= .07; a.st.eggs++; say(a, 'h', 1);
   } else if (rnd() < .4) a.dir *= -1;
@@ -255,7 +255,7 @@ function hatch(it) { gone(it); const a = newAnt('nurse', it.x, it.y, { age: 0, e
 let staffT = 2, sendT = 0, navT = 0, sealT = 0, thinking = 8, tick = 0, navCost = 0;
 function update(d) {
   DT = d; clock += d; day = (day + d / 300) % 1; navT -= d; landT -= d; thinking = 3.5; tick++;
-  /* in a huge nest, wait for the finger to lift before working out all the paths again */
+  /* in a very large nest, wait until the stroke ends before updating paths */
   if (navDirty && navT <= 0 && !(stroke && navCost > 7)) { const t = performance.now(); rebuildNav(); navCost = performance.now() - t; navT = Math.max(.12, navCost * .008) }
   if (landDirty && !stroke && !navDirty && landT <= 0) { survey(); landT = 2.5 }
   if (roomsDirty && !stroke && !navDirty) rebuildRooms();
@@ -347,19 +347,19 @@ function pose(a, d) {
 }
 const dark = () => clamp((Math.abs(day - .5) * 2 - .62) / .2, 0, 1);   /* 0 noon … 1 midnight */
 
-/* what the colony would like next, in its own words */
+/* the status line at the top of the screen */
 function wish() {
   const n = stored().length, q = needs(), has = r => rooms.some(o => o.role === r), brood = items.filter(isBrood).length;
-  if (ants.some(a => a.starve > 5) || (!n && !foods.length)) return "We're hungry! Drop some food on the grass.";
-  if (shaft && shaft.home) return 'Tunneling back to our old rooms.'; if (shaft || !doors.length) return "We're sealed in! Digging a way out.";
-  if (!has('queen')) return 'The queen needs a new chamber.';
-  if (n < ants.length * .2 && !foods.some(q => q.kind !== 'seed')) return 'Food is running low. Drop some on the grass.';
-  if (bug && bug.seen && !bug.flee) return 'A beetle! Guards to the entrance!';
-  if (rooms.some(o => !o.joined)) return 'A room got cut off. Dig a tunnel to it.';
-  if (rooms.some(o => !o.role && o.reach)) return 'New room! Some of us are checking it out.';
-  if (rolesOf('pantry').length && !canStore()) return 'The pantry is full. Dig us a bigger one?';
-  if (rooms.some(o => o.joined && !o.reach)) return "That's a lot of nest! We'll spread out as we grow.";
-  if (ants.length < MAX_ANTS && ants.length + brood >= popCap()) return "It's getting crowded. Dig us more room!";
-  if (q[0] && !has(q[0])) return `We could use ${ROLE[q[0]].want}.`;
-  return dark() > .5 ? 'Quiet night. Lots of us are napping.' : 'Busy and happy.';
+  if (ants.some(a => a.starve > 5) || (!n && !foods.length)) return 'The ants are hungry. Drop some food.';
+  if (shaft && shaft.home) return 'Ants are digging back to the old rooms.'; if (shaft || !doors.length) return 'The entrance is blocked. Ants are digging out.';
+  if (!has('queen')) return 'The queen needs a new room.';
+  if (n < ants.length * .2 && !foods.some(q => q.kind !== 'seed')) return 'Food is low. Drop more food.';
+  if (bug && bug.seen && !bug.flee) return 'There is a beetle near the entrance.';
+  if (rooms.some(o => !o.joined)) return 'A room is cut off. Dig a tunnel to it.';
+  if (rooms.some(o => !o.role && o.reach)) return 'Ants are checking a new room.';
+  if (rolesOf('pantry').length && !canStore()) return 'The pantry is full. Dig a bigger one.';
+  if (rooms.some(o => o.joined && !o.reach)) return 'Some rooms are empty until there are more ants.';
+  if (ants.length < MAX_ANTS && ants.length + brood >= popCap()) return 'The nest is full. Dig more rooms.';
+  if (q[0] && !has(q[0])) return `The colony needs ${ROLE[q[0]].want}.`;
+  return dark() > .5 ? 'It is night. Some ants are asleep.' : 'The colony has what it needs.';
 }

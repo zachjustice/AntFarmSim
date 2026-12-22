@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <title>Pocket ant farm</title>
-<meta name="claude:search" content="A cartoon ant farm simulator you scroll around in. Dig tunnels, unearth treasure, drop food on the grass, and watch a queen and her workers settle the nest, build scaffolding, and unwind in a hobby room. Tap an ant to see its stats and give it a name, and keep several colonies going at once. Colorful 2D side view for phones held upright. Also: ant colony sim, formicarium, virtual pet, idle sandbox game.">
-<meta name="description" content="Dig tunnels, feed the ants, and watch the colony move in.">
+<meta name="claude:search" content="An ant farm game with a 2D side view. The player digs tunnels and rooms, adds dirt, and drops food. Ants choose what each room is for, collect food, raise young, build scaffolding and carry treasure. Tap an ant to see its stats or name it. Several colonies can be saved. Made for phones held upright. Also: ant colony simulator, formicarium, idle game, sandbox game.">
+<meta name="description" content="An ant farm game. Dig tunnels and feed the ants.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <meta name="theme-color" content="#4fc4ea">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -22,7 +22,7 @@
   <div id="wish" aria-live="polite"></div>
 </div>
 <div class="hint" id="hFood">Tap above the ground to drop food</div>
-<div class="hint" id="hDig">Drag in the dirt to dig. Circle or scribble to open up a room.</div>
+<div class="hint" id="hDig">Drag in the dirt to dig. Draw a circle to make a room.</div>
 <div id="toast" role="status"></div>
 
 <section id="card" class="pop" aria-label="Ant details" hidden>
@@ -30,7 +30,7 @@
   <div class="who"><input id="antName" type="text" maxlength="18" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" aria-label="Ant name"><p id="antJob"></p></div>
   <button class="btn" id="cardShut" aria-label="Close ant details"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
   <p id="antDoing"></p>
-  <div class="bars"><label>Belly<i><s id="barE"></s></i></label><label id="lblR">Rest<i><s id="barR"></s></i></label><label id="lblF">Fun<i><s id="barF"></s></i></label></div>
+  <div class="bars"><label>Food<i><s id="barE"></s></i></label><label id="lblR">Rest<i><s id="barR"></s></i></label><label id="lblF">Fun<i><s id="barF"></s></i></label></div>
   <p id="antDone"></p>
 </section>
 
@@ -61,7 +61,7 @@
   <label class="field" for="colName">This colony’s name<input id="colName" type="text" maxlength="24" autocomplete="off" spellcheck="false" enterkeyhint="done"></label>
   <ul id="colonies"></ul>
   <button class="btn wide" id="fresh">Start a new colony</button>
-  <p class="note" id="saveNote">Colonies save by themselves in this browser.</p>
+  <p class="note" id="saveNote">Colonies are saved in this browser.</p>
 </section>
 
 <script src="js/world.js"></script>

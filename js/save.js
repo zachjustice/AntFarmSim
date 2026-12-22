@@ -39,6 +39,8 @@ function wipe() {
   taken = new Set(); wood.fill(0); W.fill(1); landReady = false; landDirty = true; mound.fill(0); hole.fill(0); roomOf.fill(0); nav.fill(0); known.fill(0); comp.fill(0); dt.fill(0); for (let n = 0; n < N; n++) f[n] = clamp(-ny(n) - .01, -DEEP, DEEP);
   Object.assign(ext, { l: 0, r: 0, b: 0 }); Object.assign(B, { l: -V.w0 * .72, r: V.w0 * .72, b: V.h0 * 1.25 }); dropTiles();
 }
+/* saves made before the text was simplified */
+const WHY = { 'deep and safe': 'deep', 'a short haul from the entrance': 'near the entrance', 'dry, with space to stack': 'at a middle depth', 'right by the queen': 'near the queen', 'warm and calm': 'the best room available', 'roomy enough for a crowd': 'large enough', 'well away from the queen': 'far from the queen', 'got space to have some fun': 'large enough', 'safely away from the door': 'away from the entrance', 'deep and damp': 'deep', 'closest to the entrance': 'near the entrance', 'time we had some fun': 'a spare room', 'where the loot fits best': 'a spare room', 'a replacement for the one that got filled in': 'replacing a room that was filled in' };
 /* read a saved colony; v1 is the first version of the game, which stored every dig */
 function restore(d) {
   wipe();
@@ -48,8 +50,8 @@ function restore(d) {
   growWorld(); for (let i = 0; i < d.mound.length; i += 2) mound[clamp(d.v === 1 ? d.mound[i] + (-1000 - X0) / C : Math.round((d.mound[i] - X0) / C), 0, GX - 1)] = d.mound[i + 1];
   clock = d.clock || 0; day = d.day ?? .3; menuI = d.menuI || 0; digs = d.digs.length ? d.digs.length / 3 : d.digs || 0; Object.keys(d.did || {}).forEach(seen); lackT = clock;
   rebuildNav(); const keepWood = wood.slice(); rebuildRooms(); for (let n = 0; n < N; n++) if (keepWood[n]) wood[n] = keepWood[n];
-  for (const [x, y, r, w] of d.rooms) { const o = rooms.find(o => o.id === roomOf[nodeAt(x, y)]); if (o && ROLE[r]) { o.role = r; o.why = w; fitOut(o) } } clearOldWood();
-  for (const [j, x, y, age, life, e, fed, name, mine, st, hob, fun] of d.ants) if (JOB[j]) { const s = NOSTATS(); if (st) Object.keys(s).forEach((k, i) => s[k] = st[i] || 0); newAnt(j, x, y, { age, life: d.v === 1 ? life * 2 : life, e, fed, name: name || '', mine: mine || 0, st: s, doing: 'Waking up', hob: HOBBY.includes(hob) ? hob : pick(HOBBY), fun: fun ?? rnd(.4, 1) }) }
+  for (const [x, y, r, w] of d.rooms) { const o = rooms.find(o => o.id === roomOf[nodeAt(x, y)]); if (o && ROLE[r]) { o.role = r; o.why = WHY[w] || w; fitOut(o) } } clearOldWood();
+  for (const [j, x, y, age, life, e, fed, name, mine, st, hob, fun] of d.ants) if (JOB[j]) { const s = NOSTATS(); if (st) Object.keys(s).forEach((k, i) => s[k] = st[i] || 0); newAnt(j, x, y, { age, life: d.v === 1 ? life * 2 : life, e, fed, name: name || '', mine: mine || 0, st: s, doing: 'Waiting', hob: HOBBY.includes(hob) ? hob : pick(HOBBY), fun: fun ?? rnd(.4, 1) }) }
   if (!queen) throw Error('no queen'); peak = Math.max(d.peak || 0, ants.length); rebuildNav();
   for (const [t, x, y, age, fed, kind, more] of d.items) { if (t === 'twig' || t === 'loot' && !FIND[kind]) continue; const it = item(t, x, y, { t: age, fed, fall: 1, kind: kind || undefined, ...(more ? { key: more[0], deep: more[1], day: more[2], by1: more[3] } : {}) }); items.push(it); const o = rooms.find(o => o.id === roomOf[nodeAt(x, y)]); if (o && o.role && belongs(o, it)) put(o, it) }
   for (const [k, x, n, kn] of d.foods) if (FOOD[k]) dropFood(x, k, { n, known: kn, y: -moundAt(x), falling: 0 });
@@ -58,7 +60,7 @@ function restore(d) {
 function begin() {
   wipe(); const line = (p, r) => { for (let i = 0; i + 3 < p.length; i += 2) { const n = Math.ceil(Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]) / 4); for (let k = 0; k <= n; k++) dig(lerp(p[i], p[i + 2], k / n), lerp(p[i + 1], p[i + 3], k / n), r, 1) } };
   line([-34, -3, -38, 40, -22, 76, 8, 106, 30, 140, 48, 176], TUN); line([28, 186, 40, 182, 72, 184, 86, 190], 25); line([-22, 78, -56, 92, -84, 104], TUN); line([-98, 112, -76, 114], 23);
-  rebuildNav(); rebuildRooms(); sweepFinds(); const q = rooms.find(o => o.y > 150) || rooms[0]; q.role = 'queen'; q.why = 'deep and safe'; fitOut(q);
+  rebuildNav(); rebuildRooms(); sweepFinds(); const q = rooms.find(o => o.y > 150) || rooms[0]; q.role = 'queen'; q.why = 'deep'; fitOut(q);
   newAnt('queen', 56, 195, { age: 999, e: 1, fed: .8 }); const spots = Array.from({ length: 60 }, (_, i) => nodeAt(-30 + i, 60 + i * 2)).filter(n => nav[n]);
   ['nurse', 'nurse', 'nurse', 'digger', 'forager', 'forager', 'forager', 'digger', 'forager'].forEach((j, i) => { const n = i < 3 ? pick(q.floor) : i > 4 ? surf(rnd(-120, 120)) : pick(spots); newAnt(j, nx(n), ny(n), { age: 120 + i * 90 }) });
   peak = ants.length; rebuildNav();

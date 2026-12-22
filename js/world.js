@@ -31,7 +31,7 @@ const TUN = 13, CORE = 4.4, ROOM_MIN = 90, DEEP = 6;
 let digs = 0, rooms = [], doors = [], tunnels = [], mainComp = 0, roomId = 1, settled = 0, peak = 0, crumbs = 0;
 let navDirty = true, roomsDirty = true;
 
-/* the world grows ahead of the nest */
+/* make more area explorable as the nest gets bigger */
 function growWorld() {
   const l = Math.max(X0 + 40, Math.min(-V.w0 * .72, ext.l - 280)), r = Math.min(-X0 - 40, Math.max(V.w0 * .72, ext.r + 280));
   if (l < B.l - 4 || r > B.r + 4) navDirty = true;
@@ -59,7 +59,7 @@ function carve(x, y, r, add, quiet) {
 }
 const dig = (x, y, r = TUN, quiet) => carve(x, y, r, 1, quiet), fill = (x, y, r = TUN) => carve(x, y, r, 0);
 
-/* a circled island of dirt falls away, so drawing a loop opens a room */
+/* remove small pieces of dirt that are cut off on all sides, so drawing a circle makes a room */
 function caveIn(box) {
   const mark = new Map(), a = nodeAt(box.l, Math.max(0, box.t)), b = nodeAt(box.r, box.b);
   for (let j = Math.max(2, a / GX | 0); j <= (b / GX | 0); j++) for (let i = a % GX; i <= b % GX; i++) {
@@ -73,7 +73,7 @@ function caveIn(box) {
     if (!big) for (const n of q) dig(nx(n), ny(n), 6.5);
   }
 }
-/* tiny air pockets left behind by filling get packed too */
+/* also fill the small gaps left after filling */
 function packPockets() {
   rebuildNav(); const size = new Map(), box = navBox();
   for (let j = 5; j <= box.j1; j++) for (let n = j * GX + box.i0; n <= j * GX + box.i1; n++) if (comp[n] && comp[n] !== mainComp) size.set(comp[n], (size.get(comp[n]) || 0) + 1);
@@ -92,7 +92,7 @@ function rebuildNav() {
   for (let j = 0; j <= j1; j++) for (let n = j * GX + i0; n <= j * GX + i1; n++) { nav[n] = j === 1 ? 1 : j > 1 && f[n] > 0 ? 1 : 0; comp[n] = 0; if (nav[n]) { all.push(n); weigh(n) } }
   let k = 0;
   for (const s of all) { if (comp[s]) continue; k++; const q = [s]; comp[s] = k; for (let h = 0; h < q.length; h++) for (const e of D8) { const m = q[h] + e.d; if (m >= 0 && nav[m] && !comp[m]) { comp[m] = k; q.push(m) } } }
-  /* home is wherever the queen is */
+  /* the main part of the nest is the part with the queen in it */
   const qn = queen ? nearNav(queen.x, queen.y) : -1; mainComp = qn >= 0 ? comp[qn] : comp[surf(0)];
   doors = []; let run = null;
   for (let i = i0; i <= i1 + 1; i++) { const n = 3 * GX + i, o = i <= i1 && f[n - GX] > 0 && f[n] > 0 && comp[n] === mainComp; if (o) { run = run || [i, i]; run[1] = i } else if (run) { doors.push({ x: X0 + C * (run[0] + run[1]) / 2, y: 0 }); run = null } }
@@ -105,8 +105,8 @@ function heap(x, amt) { mound[clamp(Math.round((x - X0) / C), 2, GX - 3)] += amt
 function nearNav(x, y, R = 7) { const n0 = nodeAt(x, y); if (nav[n0]) return n0; let b = -1, bd = 1e9; const ci = n0 % GX, cj = n0 / GX | 0; for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { const a = ci + i, q = cj + j; if (a < 0 || a >= GX || q < 1 || q >= GY) continue; const n = q * GX + a, d = i * i + j * j; if (nav[n] && d < bd) { bd = d; b = n } } return b }
 
 /* ───────── territory ─────────
-   A small colony only keeps up with so much nest. It settles outward from the queen,
-   and the rest stays dark and empty until there are enough ants. */
+   A small colony uses only part of a large nest, starting near the queen.
+   The rest stays empty until there are enough ants. */
 const MAX_ANTS = 500, AREA0 = 720, AREA_EACH = 66;
 const budget = () => AREA0 + AREA_EACH * peak;
 const popCap = () => Math.min(MAX_ANTS, Math.floor(8 + settled / 48));
@@ -130,12 +130,12 @@ function territory() {
   for (const o of rooms) { o.joined = comp[o.mid] === mainComp; o.reach = o.joined && !!known[o.mid] }
 }
 
-/* ───────── path finding: hugging walls is cheap, crossing open air is not ───────── */
+/* ───────── path finding: moving along walls costs less than crossing open space ───────── */
 const G = new Float32Array(N), W = new Float32Array(N).fill(1), FROM = new Int32Array(N), MARK = new Int32Array(N), HN = new Int32Array(N * 2), HK = new Float32Array(N * 2); let mark = 0, hn = 0;
 function weigh(n) { W[n] = wood[n] ? 1 : n < GX * 2 ? (f[n + GX] > 0 ? 4 : 1) : dt[n] > 1.6 ? 1 + Math.min(2.2, (dt[n] - 1.6) * .9) : 1 }
 function push(n, k) { if (hn >= HN.length) return; let i = hn++; while (i) { const p = (i - 1) >> 1; if (HK[p] <= k) break; HK[i] = HK[p]; HN[i] = HN[p]; i = p } HK[i] = k; HN[i] = n }
 function pop() { const r = HN[0], k = HK[--hn], n = HN[hn]; let i = 0; for (; ;) { let c = i * 2 + 1; if (c >= hn) break; if (c + 1 < hn && HK[c + 1] < HK[c]) c++; if (HK[c] >= k) break; HK[i] = HK[c]; HN[i] = HN[c]; i = c } HK[i] = k; HN[i] = n; return r }
-/* Distances from a few far-apart landmarks tell a search which way is really closer, so it doesn't flood every tunnel */
+/* Distances from a few far-apart points help each search explore fewer tunnels */
 const LAND = [0, 1, 2, 3].map(() => new Float32Array(N)); const H = new Float32Array(N), CLOSED = new Int32Array(N), JITTER = Float32Array.from({ length: 4096 }, () => Math.random() * .2); let landDirty = true, landReady = false, landT = 0;
 function measure(src, D) {
   D.fill(-1); mark++; hn = 0; G[src] = 0; MARK[src] = mark; push(src, 0); let last = src;
@@ -156,7 +156,7 @@ function route(s, goal, anywhere) {
       const wild = anywhere || known[m] || m < GX * 2 ? 0 : 8, g = gn + e.c * ((wn + W[m]) / 2 + wild + JITTER[(m * 7 + salt) & 4095]);
       if (MARK[m] !== mark) {
         MARK[m] = mark; let x = m % GX - gi, y = (m / GX | 0) - gj; if (x < 0) x = -x; if (y < 0) y = -y; let h = x > y ? x + y * .414 : y + x * .414;
-        if (at >= 0) { let d = L[m]; if (d >= 0) { d -= at; if (d < 0) d = -d; if (d > h) h = d } } H[m] = h * 1.25;   /* a touch greedy: much quicker, and nearly as short */
+        if (at >= 0) { let d = L[m]; if (d >= 0) { d -= at; if (d < 0) d = -d; if (d > h) h = d } } H[m] = h * 1.25;   /* weighted: faster, and the path is only slightly longer */
       } else if (g >= G[m] - .001) continue;
       G[m] = g; FROM[m] = n; push(m, g + H[m]);
     }
@@ -166,20 +166,20 @@ function route(s, goal, anywhere) {
 
 /* ───────── rooms: wide spots in the tunnels ───────── */
 const ROLE = {
-  queen: { name: 'Queen', tint: '#74265a', full: "Queen's chamber", want: 'a chamber for our queen' },
-  pantry: { name: 'Pantry', tint: '#6b4a1c', full: 'Pantry', want: 'somewhere to store food' },
-  nursery: { name: 'Nursery', tint: '#7d4358', full: 'Nursery', want: 'a nursery for the babies' },
-  hobby: { name: 'Hobby room', tint: '#8a4b2a', full: 'Hobby room', want: 'a hobby room to unwind in' },
-  treasure: { name: 'Treasure', tint: '#3f2f73', full: 'Treasure room', want: 'a room to show off our treasure' },
-  bunks: { name: 'Bunks', tint: '#2f3f6b', full: 'Bunks', want: 'a quiet room to nap in' },
-  trash: { name: 'Trash', tint: '#474a26', full: 'Trash heap', want: 'a far-off room for trash' },
-  garden: { name: 'Garden', tint: '#1f5148', full: 'Mushroom garden', want: 'a deep, damp room for mushrooms' },
-  guards: { name: 'Guards', tint: '#6e2a2a', full: 'Guard post', want: 'a guard post near the entrance' }
+  queen: { name: 'Queen', tint: '#74265a', full: "Queen's room", want: 'a room for the queen' },
+  pantry: { name: 'Pantry', tint: '#6b4a1c', full: 'Pantry', want: 'a pantry' },
+  nursery: { name: 'Nursery', tint: '#7d4358', full: 'Nursery', want: 'a nursery' },
+  hobby: { name: 'Hobby room', tint: '#8a4b2a', full: 'Hobby room', want: 'a hobby room' },
+  treasure: { name: 'Treasure', tint: '#3f2f73', full: 'Treasure room', want: 'a treasure room' },
+  bunks: { name: 'Bunks', tint: '#2f3f6b', full: 'Bunk room', want: 'a bunk room' },
+  trash: { name: 'Trash', tint: '#474a26', full: 'Trash room', want: 'a trash room, far from the queen' },
+  garden: { name: 'Garden', tint: '#1f5148', full: 'Mushroom garden', want: 'a deep room for mushrooms' },
+  guards: { name: 'Guards', tint: '#6e2a2a', full: 'Guard room', want: 'a guard room near the entrance' }
 };
 const rolesOf = r => rooms.filter(o => o.role === r && o.reach);
 const dirtyRoom = o => dirtyArea(o.bb.l - 45, o.bb.t - 45, o.bb.r + 45, o.bb.b + 45);
 /* Re-reads the rooms after any digging or filling. A room keeps its role if most of it is still there;
-   split rooms leave the bigger half in charge, merged rooms keep the more important one. */
+   if a room is split, the bigger half keeps the role. If two rooms merge, the more important role is kept. */
 function rebuildRooms() {
   roomsDirty = false; const { i0, i1, j1 } = navBox();
   const old = rooms, was = new Map(); for (const o of old) for (const n of o.nodes) was.set(n, o);
@@ -242,7 +242,7 @@ function setRole(o, r, why) {
   Object.assign(o, { role: r, why, pop: 1, votes: 3 }); for (const it of o.items.filter(Boolean)) if (!belongs(o, it)) { lift(it); it.fall = 1 }
   fitOut(o); dirtyRoom(o); for (let i = 0; i < 14; i++) puff(o.x + rnd(-24, 24), o.y + rnd(-14, 10), pick(['#ffe08a', '#fff', '#ffb35c']), 1);
 }
-/* things caught under new dirt get nudged to the nearest gap */
+/* move items that are under new dirt to the nearest open space */
 function unbury() {
   for (const it of items.slice()) {
     if (it.held || it.room || it.top || sample(f, it.x, it.y) > 0) continue;
@@ -259,7 +259,7 @@ function needs() {
   if (!need.length) { const n = r => rooms.filter(o => o.role === r).length; need.push(...['nursery', 'pantry', 'bunks', 'garden', 'hobby'].sort((a, b) => n(a) - n(b))) }
   return need;
 }
-/* scouts have voted: give a room the job that suits where it is */
+/* once enough ants have checked a new room, choose a role for it based on where it is */
 function decide() {
   if (stroke) return; repurpose();
   const open = rooms.filter(o => !o.role && o.reach && o.votes >= Math.min(3, ants.length - 1)); if (!open.length) return;
@@ -268,23 +268,23 @@ function decide() {
   for (const o of open) {
     const d = o.y / deep, door = doors.length ? Math.min(1, hyp(near(o, doors), o) / 420) : 1, far = qr ? Math.min(1, hyp(qr, o) / 420) : .5, size = o.nodes.length / big;
     const fit = {
-      queen: [d + size * .5, 'deep and safe'], pantry: [1 - Math.abs(d - .35) + size * .4, door < .4 ? 'a short haul from the entrance' : 'dry, with space to stack'], nursery: [1.2 - far, far < .4 ? 'right by the queen' : 'warm and calm'],
-      bunks: [.6 + size * .4, 'roomy enough for a crowd'], trash: [far * 1.3, 'well away from the queen'], hobby: [.65 + size * .5, 'got space to have some fun'], treasure: [.75 + door * .5, 'safely away from the door'], garden: [d * 1.2, 'deep and damp'], guards: [1.3 - door * 1.5, 'closest to the entrance']
+      queen: [d + size * .5, 'deep'], pantry: [1 - Math.abs(d - .35) + size * .4, door < .4 ? 'near the entrance' : 'at a middle depth'], nursery: [1.2 - far, far < .4 ? 'near the queen' : 'the best room available'],
+      bunks: [.6 + size * .4, 'large enough'], trash: [far * 1.3, 'far from the queen'], hobby: [.65 + size * .5, 'large enough'], treasure: [.75 + door * .5, 'away from the entrance'], garden: [d * 1.2, 'deep'], guards: [1.3 - door * 1.5, 'near the entrance']
     };
-    /* some jobs only make sense in the right spot; a room that suits none of them becomes extra space */
+    /* some roles need a certain location; other rooms become extra storage or sleeping space */
     const ok = { guards: door < .5, trash: far > .4, garden: d > .42 };
     [...need.slice(0, 6), ...['nursery', 'pantry', 'bunks', 'hobby'].filter(r => !need.includes(r))].forEach((r, k) => { if (ok[r] === false) return; const s = fit[r][0] - k * .24 - .3 * rooms.filter(q => q.role === r).length + (r === 'queen' ? 9 : 0); if (!best || s > best.s) best = { s, o, r, why: fit[r][1] } });
   }
   if (best) setRole(best.o, best.r, best.why);
 }
-/* if a vital room was filled in, the colony gives its job to another one */
+/* if an important room was filled in, give its role to another room */
 let lackT = 0;
 function repurpose() {
   const many = r => rooms.filter(o => o.role === r && o.reach).length, extra = ['treasure', 'hobby'].find(r => !rooms.some(o => o.role === r) && (r === 'hobby' || items.some(i => i.type === 'loot')));
-  if (extra && !rooms.some(o => !o.role && o.reach)) { const o = rooms.find(o => o.reach && ['pantry', 'nursery', 'bunks', 'garden'].includes(o.role) && many(o.role) > 2); if (o) { setRole(o, extra, extra === 'hobby' ? 'time we had some fun' : 'where the loot fits best'); return } }
+  if (extra && !rooms.some(o => !o.role && o.reach)) { const o = rooms.find(o => o.reach && ['pantry', 'nursery', 'bunks', 'garden'].includes(o.role) && many(o.role) > 2); if (o) { setRole(o, extra, 'a spare room'); return } }
   const lack = ['queen', 'pantry', 'nursery'].find(r => !rooms.some(o => o.role === r)); if (!lack || rooms.some(o => !o.role && o.reach)) { lackT = clock; return }
   if (clock - lackT < (lack === 'queen' ? 4 : 14)) return;
   const n = r => rooms.filter(o => o.role === r).length, donors = rooms.filter(o => o.reach && o.role && o.role !== 'queen');
   const spare = donors.find(o => n(o.role) > 1) || ['guards', 'garden', 'hobby', 'trash', 'bunks', ...(lack === 'queen' ? ['pantry', 'nursery'] : [])].map(r => donors.find(o => o.role === r)).find(Boolean);
-  if (spare) { setRole(spare, lack, 'a replacement for the one that got filled in'); lackT = clock }
+  if (spare) { setRole(spare, lack, 'replacing a room that was filled in'); lackT = clock }
 }

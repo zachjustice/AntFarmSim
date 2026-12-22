@@ -1,5 +1,5 @@
-/* Scaffolding: in tall rooms the ants carry down twigs and build floors to use the space above their heads.
-   Floors sit on rows shared by the whole world, so they still line up after a room changes shape. */
+/* Scaffolding: in tall rooms the ants build floors out of twigs, so the upper part of the room can be used.
+   Floors are placed on fixed rows, so they still line up after a room changes shape. */
 
 const wood = new Uint8Array(N), planned = new Int32Array(N); let planStamp = 1;   /* wood: 1 floor, 2 ladder */
 const STEP = 7, TALL = 100;

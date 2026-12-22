@@ -6,7 +6,7 @@ function mixCol(a,b,t){const p=s=>[1,3,5].map(i=>parseInt(s.slice(i,i+2),16)),A=
 const world = q => q.setTransform(V.k, 0, 0, V.k, -V.l * V.k, -V.t * V.k);
 const wave = (x, s, a) => Math.sin(x * .013 + s * 2.1) * a + Math.sin(x * .031 + s * 5.3) * a * .45;
 
-/* ───────── soil, painted in tiles so scrolling costs nothing ───────── */
+/* ───────── soil, painted in tiles and reused while scrolling ───────── */
 const T = 256, TOP = -16, tiles = new Map(); let spareCanvases = [], frameNo = 0;
 const tileKey = (i, j) => i + ',' + j;
 function dirtyArea(l, t, r, b) { for (let j = Math.max(0, Math.floor((t - TOP) / T)); j <= Math.floor((b - TOP) / T); j++) for (let i = Math.floor(l / T); i <= Math.floor(r / T); i++) { const q = tiles.get(tileKey(i, j)); if (q) q.dirty = 1 } }
@@ -73,7 +73,7 @@ function paintTile(t) {
   q.save(); q.translate(0, 5); q.strokeStyle = '#1d0a1a66'; q.lineWidth = 13; q.stroke(p); q.restore();
   for (const o of here) if (o.role) decor(q, o);
   paintWood(q, i0, i1, j0, j1);
-  /* places the colony hasn't settled yet: dark, with a few cobwebs */
+  /* parts of the nest not in use: dark, with cobwebs */
   q.fillStyle = '#160a18a8'; q.beginPath(); let any = 0; for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const n = j * GX + i; if (j > 2 && f[n] > 0 && !known[n]) { any = 1; const x = X0 + i * C, y = Y0 + j * C; q.moveTo(x + 6.5, y); q.arc(x, y, 6.5, 0, TAU) } }
   if (any) { q.fill(); q.strokeStyle = '#e9dcf059'; q.lineWidth = .9; for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const n = j * GX + i; if (j > 4 && f[n] > 0 && !known[n] && f[n - GX] <= 0 && hash(i, j) > .87) web(q, X0 + i * C, Y0 + j * C - 5, 12 + hash(j, i) * 8) } }
   q.restore(); q.save(); clip(4.5); q.strokeStyle = INK; q.lineWidth = 3.2; q.stroke(p); q.restore();
@@ -178,7 +178,7 @@ function drawSky(q){let i=0;while(i<SKY.length-2&&SKY[i+1][0]<day)i++;const A=SK
   const orb=(p,moon)=>{if(p<0||p>1)return;const x=V.l+V.w*(.08+.84*p),y=-18-Math.sin(p*Math.PI)*(-SK-62);if(moon){q.fillStyle='#fff3c9';q.beginPath();q.arc(x,y,15,0,TAU);q.fill();q.fillStyle='#e6d49a';for(const[a,b,r]of[[-4,-4,3],[5,2,4],[-3,7,2]]){q.beginPath();q.arc(x+a,y+b,r,0,TAU);q.fill()}}else{q.fillStyle='#fff2a855';q.beginPath();q.arc(x,y,30,0,TAU);q.fill();q.fillStyle='#ffd840';q.beginPath();q.arc(x,y,19,0,TAU);q.fill();q.fillStyle='#ffeb8a';q.beginPath();q.arc(x-5,y-5,8,0,TAU);q.fill()}};
   orb((day-.2)/.6);orb(day>.8?(day-.8)/.4:(day+.2)/.4,1);
   q.fillStyle=mixCol('#ffffff','#6a74b0',n);for(let k=0;k<Math.ceil(V.w/210)+1;k++){const span=V.w+160,x=V.l-80+((k*230+hash(k,9)*90+(calm?0:clock*(3+k%2*2)))%span),y=SK+74+hash(k,4)*Math.max(10,-SK-130);q.beginPath();for(const[a,b,r]of[[0,0,11],[13,-6,14],[29,-2,12],[42,2,8]])q.arc(x+a,y+b,r,0,TAU);q.fill()}
-  /* hills, then a meadow seen from ant height */
+  /* hills and flowers */
   for(const[col,nc,h,s]of[['#a6dfb4','#3c4f86',34,1],['#79c98a','#33477a',20,2]]){q.fillStyle=mixCol(col,nc,n*.85);q.beginPath();q.moveTo(V.l-5,4);for(let x=V.l-5;x<V.r+10;x+=8)q.lineTo(x,-h-wave((x-(V.l+V.w/2)*(s===1?.8:.6))*1.6,s*3,9));q.lineTo(V.r+10,4);q.fill()}
   const sway=k=>calm?0:Math.sin(clock*.9+k*1.7)*4;q.lineCap='round';
   for(let k=Math.floor(V.l/64)-1;k<V.r/64+1;k++){const h=hash(k+90,7),x=k*64+h*50+8,H=52+hash(k+90,2)*40,w=sway(k);q.strokeStyle=mixCol('#4f9f46','#2b4a5e',n*.7);q.lineWidth=3.4;q.beginPath();q.moveTo(x,2);q.quadraticCurveTo(x+3,-H*.5,x+w,-H);q.stroke();
@@ -190,7 +190,7 @@ function drawMound(q){const i0=Math.max(1,Math.floor((V.l-X0)/C)-1),i1=Math.min(
 function drawGrass(q){const n=dark();q.lineWidth=2.2;q.lineCap='round';for(const s of[0,1]){q.strokeStyle=mixCol(s?'#8fd14f':'#5fae3b','#2f5a5a',n*.45);q.beginPath();for(let k=Math.floor(V.l/7);k<V.r/7;k++){if((k&1)!==s)continue;const x=k*7+hash(k+300,1)*5,g=clamp(Math.round((x-X0)/C),0,GX-1);if(hole[g]||mound[g]>5)continue;const h=5+hash(k+300,2)*8,w=(calm?0:Math.sin(clock*1.6+x*.05)*1.6)+(hash(k,3)-.5)*5,y=1.5-mound[g];q.moveTo(x,y);q.quadraticCurveTo(x,y-h*.6,x+w,y-h)}q.stroke()}}
 
 
-/* In a crowd, or from far away, ants are stamped from a sheet of ready-drawn poses instead of drawn one by one */
+/* When many ants are on screen, or the view is zoomed out, draw them from pre-drawn images. This is faster. */
 const sheet = document.createElement('canvas'), shx = sheet.getContext('2d'); let poses = new Map(), sheetK = 0;
 function stampAnt(q, a) {
   const K = Math.pow(1.35, Math.ceil(Math.log(V.k) / Math.log(1.35))); if (K !== sheetK) { sheetK = K; poses = new Map(); sheet.width = sheet.height = 2048 }
@@ -228,7 +228,7 @@ function render() {
     else if (a.bub === 'h') heart(q, 0, -(1.6 - Math.min(1.6, a.bubT)) * 7, 4.6, '#ff5c8d');
     else { q.fillStyle = '#fff'; q.strokeStyle = INK; q.lineWidth = 1.6; q.beginPath(); q.arc(0, 0, 7.2, 0, TAU); q.fill(); q.stroke(); q.fillStyle = a.bub === '!' ? '#d9432b' : INK; q.font = '800 11px Grandstander,sans-serif'; q.fillText(a.bub, 0, 1) } q.restore();
   }
-  /* where a tap would drop food, and what is next on the menu */
+  /* where a tap would drop food, and which food is next */
   const m = mark2 || hover; if (m) {
     const g = -moundAt(m.x), y = Math.max(V.t + 30 / V.s, Math.min(g - 46, m.y + 12)); q.globalAlpha = .85; q.strokeStyle = '#fff'; q.lineWidth = 2; q.setLineDash([4, 5]); q.beginPath(); q.moveTo(m.x, y + 4); q.lineTo(m.x, g - 4); q.stroke(); q.beginPath(); q.ellipse(m.x, g - 1, 17, 5, 0, 0, TAU); q.stroke(); q.setLineDash([]); drawFood(q, { kind: MENU[menuI % MENU.length], n: 1, max: 1, x: m.x, y, falling: 0, rot: 0, squash: 0 }); q.globalAlpha = 1;
   }

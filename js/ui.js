@@ -17,7 +17,7 @@ let glide = null; function flyTo(o) { glide = o; track = false }
 function moveCam(d) {
   if (track && follow || glide) { const o = track && follow ? { x: follow.px, y: follow.py } : glide, ty = o.y + (track && follow ? V.h * .14 : 0), k = 1 - Math.exp(-d * 5), x = cam.x, y = cam.y; cam.x = lerp(cam.x, o.x, k); cam.y = lerp(cam.y, ty, k); aim(); if (glide && Math.hypot(cam.x - x, cam.y - y) < .15) glide = null; return }
   if (!pts.size && Math.hypot(cam.vx, cam.vy) > 4) { cam.x += cam.vx * d; cam.y += cam.vy * d; const k = Math.exp(-d * 4.5); cam.vx *= k; cam.vy *= k; aim() }
-  /* digging towards the edge of the screen scrolls along with you */
+  /* scroll when digging near the edge of the screen */
   if (stroke && stroke.on) {
     const p = stroke.at, w = innerWidth, h = innerHeight, push = (a, edge) => clamp((edge - a) / edge, 0, 1), dx = push(w - p.x, 40) - push(p.x, 40), dy = push(h - p.y, 120) - push(p.y, 90);
     if (dx || dy) { cam.x += dx * 170 / cam.z * d; cam.y += dy * 170 / cam.z * d; aim(); strokeTo(toWorld(p.x, p.y)) }
@@ -58,7 +58,7 @@ cv.addEventListener('wheel', e => { e.preventDefault(); track = false; glide = n
 for (const t of ['gesturestart', 'gesturechange']) addEventListener(t, e => e.preventDefault());
 
 /* ───────── modes and hints ───────── */
-const TIPS = { move: 'Drag to look around. Tap an ant or some treasure.', dig: 'Drag in the dirt to dig.', fill: 'Drag to pack dirt back in.' };
+const TIPS = { move: 'Drag to scroll. Tap an ant or treasure for details.', dig: 'Drag to dig.', fill: 'Drag to add dirt.' };
 cv.addEventListener('pointerleave', () => { hover = null });
 let toastT = 0; function toast(s, t = 2600) { $('toast').textContent = s; $('toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), t) }
 function setMode(m, quiet) { mode = m; for (const b of document.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', b.dataset.mode === m); cv.classList.toggle('move', m === 'move'); closeFind(); if (m !== 'move') closeCard(); if (!quiet) toast(TIPS[m]); showHints() }
@@ -68,34 +68,34 @@ function seen(k) { did[k] = 1; showHints() }
 let away = 0; function tidyHints() { if (!away) { away = 1; showHints() } }
 function showHints() { $('hDig').classList.toggle('gone', !!did.dig || !!away || mode !== 'dig'); $('hFood').classList.toggle('gone', !!did.food || !!away) }
 
-/* ───────── meeting an ant ───────── */
+/* ───────── ant and treasure details ───────── */
 function antAt(p) { let b = null, bd = 24 / Math.min(1, V.s); for (const a of ants) { const r = a.job === 'queen' ? 14 : 0, d = Math.hypot(a.px + a.ux * 7 - p.x, a.py + a.uy * 7 - p.y) - r; if (d < bd) { bd = d; b = a } } return b }
 function lootAt(p) { let b = null, bd = 20 / Math.min(1, V.s); for (const i of items) if (i.type === 'loot') { const d = Math.hypot(i.x - p.x, i.y - p.y); if (d < bd) { bd = d; b = i } } return b }
 function tapAnt(p) { const a = antAt(p), l = lootAt(p), far = a ? Math.hypot(a.px + a.ux * 7 - p.x, a.py + a.uy * 7 - p.y) : 1e9; l && Math.hypot(l.x - p.x, l.y - p.y) < far + 4 ? meetLoot(l) : a ? meet(a) : closeCard() }
 function meetLoot(l) {
   closeCard(); const F = FIND[l.kind], q = $('findPic').getContext('2d'); q.setTransform(1, 0, 0, 1, 0, 0); q.clearRect(0, 0, 216, 168); q.setTransform(5, 0, 0, 5, 108, 84); q.lineCap = 'round'; F.draw(q);
   $('findName').textContent = F.n; $('findSay').textContent = F.say; const same = items.filter(i => i.type === 'loot' && i.kind === l.kind).length;
-  $('findMeta').textContent = `Dug up on day ${l.day}, ${l.deep} cm down. ` + (l.held ? `On its way home with ${l.held.name}.` : l.room ? (l.by1 ? `Carried here by ${l.by1}.` : 'On show in the treasure room.') : rolesOf('treasure').length ? 'Waiting for someone to carry it home.' : 'It needs a treasure room to live in.') + (same > 1 ? ` One of ${same} like it.` : '');
+  $('findMeta').textContent = `Dug up on day ${l.day}, ${l.deep} cm down. ` + (l.held ? `${l.held.name} is carrying it.` : l.room ? (l.by1 ? `${l.by1} carried it to the treasure room.` : 'It is in the treasure room.') : rolesOf('treasure').length ? 'An ant will carry it to the treasure room.' : 'The colony needs a treasure room to store it.') + (same > 1 ? ` You have ${same} of these.` : '');
   $('findSet').textContent = `${lootKinds()} of ${Object.keys(FIND).length} kinds found`; $('find').hidden = false;
 }
 function closeFind() { const was = !$('find').hidden; $('find').hidden = true; return was }
-$('findShut').onclick = closeFind; onFind.push(l => toast(`You dug up a ${FIND[l.kind].n.toLowerCase()}!`.replace('a old', 'an old')));
+$('findShut').onclick = closeFind; onFind.push(l => toast(`You found a ${FIND[l.kind].n.toLowerCase()}.`));
 function meet(a) { closeFind(); follow = a; track = true; glide = null; $('card').hidden = false; $('antName').value = a.name; fillCard() }
 function closeCard() { if (document.activeElement === $('antName')) $('antName').blur(); follow = null; track = false; $('card').hidden = true }
-const DONE = { food: n => `${n} food brought home`, dirt: n => `${n} dirt hauled`, fed: n => `${n} ${n === 1 ? 'meal' : 'meals'} served`, eggs: n => `${n} ${n === 1 ? 'egg' : 'eggs'} laid`, bugs: n => `${n} ${n === 1 ? 'beetle' : 'beetles'} chased off`, tidy: n => `${n} trash taken out`, shrooms: n => `${n} ${n === 1 ? 'mushroom' : 'mushrooms'} picked`, loot: n => `${n} ${n === 1 ? 'treasure' : 'treasures'} rescued`, built: n => `${n} ${n === 1 ? 'twig' : 'twigs'} built with` };
-const LOVES = { music: 'dancing', paint: 'painting', checkers: 'checkers', ball: 'football', knit: 'knitting', book: 'reading' };
+const DONE = { food: n => `${n} food collected`, dirt: n => `${n} dirt moved`, fed: n => `${n} ${n === 1 ? 'meal' : 'meals'} given`, eggs: n => `${n} ${n === 1 ? 'egg' : 'eggs'} laid`, bugs: n => `${n} ${n === 1 ? 'beetle' : 'beetles'} chased`, tidy: n => `${n} trash moved`, shrooms: n => `${n} ${n === 1 ? 'mushroom' : 'mushrooms'} picked`, loot: n => `${n} ${n === 1 ? 'treasure' : 'treasures'} carried`, built: n => `${n} ${n === 1 ? 'twig' : 'twigs'} placed` };
+const LIKES = { music: 'dancing', paint: 'painting', checkers: 'checkers', ball: 'playing with a ball', knit: 'knitting', book: 'reading' };
 const daysOld = a => { const d = Math.floor(a.age / 300); return d < 1 ? 'hatched today' : d === 1 ? '1 day old' : d + ' days old' };
 function fillCard() {
   const a = follow; if (!a) return; const Q = a.job === 'queen'; portrait($('cardPic'), { job: a.job, age: a.age, hue: a.hue }, Q ? 3.2 : 5, Q ? 126 : 96, Q ? 128 : 136);
-  $('antJob').textContent = JOB[a.job].one + ', ' + daysOld(a) + (a.age > a.life * .85 && !Q ? ', getting on a bit' : ''); $('antDoing').textContent = a.sleep > 0 ? 'Napping' : a.doing;
+  $('antJob').textContent = JOB[a.job].one + ', ' + daysOld(a) + (a.age > a.life * .85 && !Q ? ', old' : ''); $('antDoing').textContent = a.sleep > 0 ? 'Sleeping' : a.doing;
   const e = Q ? a.fed : a.e, bar = (el, v) => { el.style.width = clamp(v, 0, 1) * 100 + '%' }; bar($('barE'), e); $('barE').className = e < .25 ? 'low' : ''; bar($('barR'), 1 - a.tired); $('lblR').hidden = $('lblF').hidden = Q; bar($('barF'), a.fun);
-  $('antDone').textContent = Object.entries(a.st).filter(([, n]) => n).map(([k, n]) => DONE[k](n)).join(', ') || 'Nothing to brag about yet'; if (!Q) $('antDone').textContent += `. Loves ${LOVES[a.hob]}.`;
+  $('antDone').textContent = Object.entries(a.st).filter(([, n]) => n).map(([k, n]) => DONE[k](n)).join(', ') || 'No work done yet'; if (!Q) $('antDone').textContent += `. Likes ${LIKES[a.hob]}.`;
 }
 $('cardShut').onclick = closeCard;
 $('antName').oninput = e => { const v = e.target.value.trim(); if (follow && v) { follow.name = v; follow.mine = 1 } };
 $('antName').onblur = e => { if (follow) e.target.value = follow.name; saveNow() };
 for (const id of ['antName', 'colName']) $(id).onkeydown = e => { if (e.key === 'Enter') e.target.blur(); e.stopPropagation() };
-onDeath.push(a => { if (a !== follow && !a.mine) return; if (a === follow) closeCard(); toast(`${a.name} has died, ${a.age < 600 ? 'far too young' : 'at ' + Math.floor(a.age / 300) + ' days old'}.`, 5000) });
+onDeath.push(a => { if (a !== follow && !a.mine) return; if (a === follow) closeCard(); toast(`${a.name} died. Age: ${Math.floor(a.age / 300)} ${Math.floor(a.age / 300) === 1 ? 'day' : 'days'}.`, 5000) });
 
 /* ───────── panels ───────── */
 const sheets = { panel: $('stats'), menu: $('menuBtn') };
@@ -107,8 +107,8 @@ $('jobs').innerHTML = Object.entries(JOB).map(([k, j]) => `<li><canvas width="18
 function portraits() { for (const k in JOB) portrait($('s-' + k), { job: k }, k === 'queen' ? 2.75 : k === 'guard' ? 4.1 : 4.8, k === 'queen' ? 110 : 88, k === 'queen' ? 108 : 116) }
 function roster() {
   $('rosterName').textContent = colony.name; for (const k in JOB) $('n-' + k).textContent = ants.filter(a => a.job === k).length;
-  const about = o => !o.joined ? 'Cut off. Dig a tunnel to it' : !o.reach ? `Too far out for now. They’ll move in at ${o.need} ants` : o.role ? 'Picked because it’s ' + o.why : 'Scouts are looking it over';
-  $('rooms').innerHTML = rooms.length ? rooms.map(o => `<li><i style="background:${o.role ? ROLE[o.role].tint : o.reach ? '#ffe08a' : '#160a18'}"></i><div><b>${o.role ? ROLE[o.role].full : o.reach ? 'Undecided' : 'Empty room'}</b><span>${about(o)}</span></div></li>`).join('') : '<li><i></i><div><b>None yet</b><span>Circle or scribble in the dirt to open one</span></div></li>';
+  const about = o => !o.joined ? 'Cut off. Dig a tunnel to it.' : !o.reach ? `Empty until the colony has ${o.need} ants.` : o.role ? (o.why.startsWith('repl') ? 'It is ' : 'Chosen because it is ') + o.why + '.' : 'Ants are checking it.';
+  $('rooms').innerHTML = rooms.length ? rooms.map(o => `<li><i style="background:${o.role ? ROLE[o.role].tint : o.reach ? '#ffe08a' : '#160a18'}"></i><div><b>${o.role ? ROLE[o.role].full : o.reach ? 'New room' : 'Empty room'}</b><span>${about(o)}</span></div></li>`).join('') : '<li><i></i><div><b>None yet</b><span>Draw a circle in the dirt to make one.</span></div></li>';
 }
 function thumb(el, d) {
   const q = el.getContext('2d'); q.fillStyle = '#b8683c'; q.fillRect(0, 0, 124, 124); q.fillStyle = '#6fd0ee'; q.fillRect(0, 0, 124, 16); q.fillStyle = '#7cc242'; q.fillRect(0, 14, 124, 5); if (!d || !d.dirt) return;
@@ -116,24 +116,24 @@ function thumb(el, d) {
   const s = Math.min(112 / m.width, 98 / m.height); q.drawImage(m, 62 - m.width * s / 2, 17, m.width * s, m.height * s);
 }
 function listColonies() {
-  saveNow(); $('colName').value = colony.name; $('saveNote').textContent = canSave ? 'Colonies save by themselves in this browser.' : 'This browser isn’t letting the game save, so colonies will be lost when you close it.';
+  saveNow(); $('colName').value = colony.name; $('saveNote').textContent = canSave ? 'Colonies are saved in this browser.' : 'This browser is blocking saves. Your colonies will be lost when you close the page.';
   const ul = $('colonies'); ul.textContent = '';
   for (const e of index().list.sort((a, b) => (b.id === colony.id) - (a.id === colony.id) || b.at - a.at)) {
     const li = document.createElement('li'), here = e.id === colony.id; li.className = here ? 'here' : ''; li.innerHTML = '<button class="visit"><canvas width="124" height="124" aria-hidden="true"></canvas><div><b></b><span></span></div></button><button class="btn bin">Delete</button>';
-    li.querySelector('b').textContent = e.name; li.querySelector('span').textContent = `${e.ants} ants, day ${e.day}${here ? ', you’re here' : ''}`; thumb(li.querySelector('canvas'), store.get(slotKey(e.id)));
-    li.querySelector('.visit').onclick = () => { if (!here) { saveNow(); openColony(e.id); toast('Welcome back to ' + colony.name) } shut() };
-    const bin = li.querySelector('.bin'); bin.setAttribute('aria-label', 'Delete ' + e.name); bin.onclick = () => { if (!bin.classList.contains('sure')) { bin.classList.add('sure'); bin.textContent = 'Really?'; setTimeout(() => { bin.classList.remove('sure'); bin.textContent = 'Delete' }, 3000); return } deleteColony(e.id); listColonies() }; ul.append(li);
+    li.querySelector('b').textContent = e.name; li.querySelector('span').textContent = `${e.ants} ants, day ${e.day}${here ? ', open now' : ''}`; thumb(li.querySelector('canvas'), store.get(slotKey(e.id)));
+    li.querySelector('.visit').onclick = () => { if (!here) { saveNow(); openColony(e.id); toast('Opened ' + colony.name) } shut() };
+    const bin = li.querySelector('.bin'); bin.setAttribute('aria-label', 'Delete ' + e.name); bin.onclick = () => { if (!bin.classList.contains('sure')) { bin.classList.add('sure'); bin.textContent = 'Confirm'; setTimeout(() => { bin.classList.remove('sure'); bin.textContent = 'Delete' }, 3000); return } deleteColony(e.id); listColonies() }; ul.append(li);
   }
 }
 $('colName').oninput = e => { const v = e.target.value.trim(); if (v) { colony.name = v; const b = document.querySelector('#colonies .here b'); if (b) b.textContent = v } };
 $('colName').onblur = e => { e.target.value = colony.name; saveNow() };
-$('fresh').onclick = () => { newColony(); shut(); setMode('dig', 1); toast('Welcome to ' + colony.name) };
+$('fresh').onclick = () => { newColony(); shut(); setMode('dig', 1); toast('Started ' + colony.name) };
 
 /* ───────── the loop ───────── */
 let hudT = 0, saveT = 5, last = 0, said = '', slow = 0;
-function hud() { $('nAnts').textContent = ants.length; $('nFood').textContent = stored().length; $('nBrood').textContent = items.filter(isBrood).length; const w = wish(); if (w !== said) $('wish').textContent = said = w; if ($('panel').classList.contains('open')) roster(); fillCard() }
+function hud() { $('nAnts').textContent = ants.length; $('nFood').textContent = stored().length; const babies = items.filter(isBrood).length; $('nBrood').textContent = babies; $('nBrood').nextSibling.data = babies === 1 ? ' baby' : ' babies'; const w = wish(); if (w !== said) $('wish').textContent = said = w; if ($('panel').classList.contains('open')) roster(); fillCard() }
 function frame(t) { requestAnimationFrame(frame); const d = Math.min(.05, (t - last) / 1000 || .016); last = t;
-  /* a phone that can't keep up gets a slightly softer picture instead of a slower one */
+  /* if frames are slow, lower the resolution */
   slow = clamp(slow + (d > .03 ? 1 : -.7), 0, 200); if (slow > 120 && sharp > 1 && !document.hidden) { sharp -= .5; slow = 0; layout() }
   update(d); moveCam(d); render(); if ((hudT -= d) < 0) { hudT = .4; hud() } if ((saveT -= d) < 0 && !stroke) { saveT = 6; saveNow() } }
 function start(d) {
