@@ -32,7 +32,7 @@ module.exports = (test, assert) => {
     for (const z of [.42, 1, 2.4]) {
       await run(z => { cam.z = z; cam.y = 500; aim() }, z); for (let i = 0; i < 4; i++) await page.mouse.wheel(0, -1000); await page.waitForTimeout(100);
       const r = await run(() => { day = .5; render(); hud(); const p = [...bc.getImageData(bk.width >> 1, 2, 1, 1).data]; return { gap: -V.t * V.s - $('wish').getBoundingClientRect().bottom, blue: p[2] > p[0] } });
-      assert.ok(r.gap >= 50, `at zoom ${z} there are only ${Math.round(r.gap)} pixels between the buttons and the ground`); assert.ok(r.blue, `at zoom ${z} the top of the screen is not sky`);
+      assert.ok(r.gap >= height * .3, `at zoom ${z} there are only ${Math.round(r.gap)} pixels between the buttons and the ground`); assert.ok(r.blue, `at zoom ${z} the top of the screen is not sky`);
     }
   });
   test('the food marker follows the mouse when the wheel scrolls the view', async ({ page, run }) => {

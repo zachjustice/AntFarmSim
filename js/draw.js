@@ -1,7 +1,8 @@
 /* How everything looks: soil tiles, sprites and sky. frame.js puts it on the screen. */
 
 let SK = -150;                                  /* the sun and clouds stay below this height */
-const BAR = 80, skyTop = () => SK - BAR / V.s;  /* BAR: screen pixels the view can scroll past the sky and the dirt, so the buttons do not cover them */
+const BAR = 80, OPEN = .18;                     /* BAR: screen pixels the view can scroll past the sky and the dirt, so the buttons do not cover them. OPEN: more sky above that, as a part of the screen height */
+const skyTop = () => SK - BAR / V.s - V.h * OPEN; /* as high as the view can go */
 const rgb=new Map(),hex=s=>{let v=rgb.get(s);if(!v)rgb.set(s,v=[1,3,5].map(i=>parseInt(s.slice(i,i+2),16)));return v};
 function mixCol(a,b,t){const A=hex(a),B=hex(b);return`rgb(${A.map((v,i)=>Math.round(lerp(v,B[i],t))).join()})`}
 const world = q => q.setTransform(V.k, 0, 0, V.k, -V.l * V.k, -V.t * V.k);
@@ -165,6 +166,8 @@ function drawSky(q){let i=0;while(i<SKY.length-2&&SKY[i+1][0]<day)i++;const A=SK
   const orb=(p,moon)=>{if(p<0||p>1)return;const x=V.l+V.w*(.08+.84*p),y=-18-Math.sin(p*Math.PI)*(-SK-62);if(moon){q.fillStyle='#fff3c9';q.beginPath();q.arc(x,y,15,0,TAU);q.fill();q.fillStyle='#e6d49a';for(const[a,b,r]of[[-4,-4,3],[5,2,4],[-3,7,2]]){q.beginPath();q.arc(x+a,y+b,r,0,TAU);q.fill()}}else{q.fillStyle='#fff2a855';q.beginPath();q.arc(x,y,30,0,TAU);q.fill();q.fillStyle='#ffd840';q.beginPath();q.arc(x,y,19,0,TAU);q.fill();q.fillStyle='#ffeb8a';q.beginPath();q.arc(x-5,y-5,8,0,TAU);q.fill()}};
   orb((day-.2)/.6);orb(day>.8?(day-.8)/.4:(day+.2)/.4,1);
   q.fillStyle=mixCol('#ffffff','#6a74b0',n);for(let k=0;k<Math.ceil(V.w/210)+1;k++){const span=V.w+160,x=V.l-80+((k*230+hash(k,9)*90+(calm?0:clock*(3+k%2*2)))%span),y=SK+74+hash(k,4)*Math.max(10,-SK-130);q.beginPath();for(const[a,b,r]of[[0,0,11],[13,-6,14],[29,-2,12],[42,2,8]])q.arc(x+a,y+b,r,0,TAU);q.fill()}
+  /* small clouds in the high part of the sky */
+  for(let k=0;k<Math.ceil(V.w/260)+1;k++){const span=V.w+160,x=V.l-80+((k*290+140+hash(k,11)*110+(calm?0:clock*(2+k%2)))%span),y=SK-12-hash(k,12)*78;q.beginPath();for(const[a,b,r]of[[0,0,7],[9,-4,10],[21,-1,8]])q.arc(x+a,y+b,r,0,TAU);q.fill()}
   /* hills and flowers */
   for(const[col,nc,h,s]of[['#a6dfb4','#3c4f86',34,1],['#79c98a','#33477a',20,2]]){q.fillStyle=mixCol(col,nc,n*.85);q.beginPath();q.moveTo(V.l-5,4);for(let x=V.l-5;x<V.r+10;x+=8)q.lineTo(x,-h-wave((x-(V.l+V.w/2)*(s===1?.8:.6))*1.6,s*3,9));q.lineTo(V.r+10,4);q.fill()}
   const sway=k=>calm?0:Math.sin(clock*.9+k*1.7)*4;q.lineCap='round';

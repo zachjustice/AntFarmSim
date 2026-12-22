@@ -13,7 +13,8 @@ function aim() {
   const wide = B.r - B.l, low = B.b + BAR / V.s, top = skyTop(); cam.x = V.w >= wide ? (B.l + B.r) / 2 : clamp(cam.x, B.l + V.w / 2, B.r - V.w / 2); cam.y = V.h >= low - top ? top + V.h / 2 : clamp(cam.y, top + V.h / 2, low - V.h / 2);
   V.l = cam.x - V.w / 2; V.r = V.l + V.w; V.t = cam.y - V.h / 2; V.b = V.t + V.h;
 }
-function homeCam() { Object.assign(cam, { x: 0, y: -1e4, z: 1, vx: 0, vy: 0 }); aim() }
+/* a new colony starts a little below the highest view, so the nest is on screen */
+function homeCam() { Object.assign(cam, { x: 0, y: 0, z: 1, vx: 0, vy: 0 }); aim(); cam.y = SK - BAR / V.s + V.h / 2; aim() }
 function zoomAt(z, x, y) { const wx = x / V.s + V.l, wy = y / V.s + V.t; cam.z = zoomLimit(z); cam.zoomed = performance.now(); const s = S0 * cam.z; cam.x = wx - x / s + V.w0 / cam.z / 2; cam.y = wy - y / s + V.h0 / cam.z / 2; aim() }
 let glide = null; function flyTo(o) { glide = o; track = false; cam.vx = cam.vy = 0 }
 function moveCam(d) {
