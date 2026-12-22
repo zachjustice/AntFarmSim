@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pocket ant farm</title>
+<meta name="claude:search" content="A cartoon ant farm simulator you scroll around in. Dig tunnels, pack dirt back in, drop food on the grass, and watch a queen, nurses, diggers, foragers, guards, cleaners and gardeners settle the nest and decide what each room is for. Tap an ant to see its stats and give it a name, and keep several colonies going at once. Colorful 2D side view for phones held upright. Also: ant colony sim, formicarium, virtual pet, idle sandbox game.">
+<meta name="description" content="Dig tunnels, feed the ants, and watch the colony move in.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="theme-color" content="#4fc4ea">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grandstander:wght@600;800&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="farm" role="img" aria-label="Side view of an ant farm"></canvas>
+
+<div id="hud">
+  <div class="row">
+    <button id="stats" aria-expanded="false" aria-controls="panel"><span><b id="nAnts">0</b> ants</span><span><b id="nFood">0</b> food</span><span><b id="nBrood">0</b> babies</span></button>
+    <button id="menuBtn" aria-expanded="false" aria-controls="menu">Menu</button>
+  </div>
+  <div id="wish" aria-live="polite"></div>
+</div>
+<div class="hint" id="hFood">Tap the grass to drop food</div>
+<div class="hint" id="hDig">Drag in the dirt to dig. Circle or scribble to open up a room.</div>
+<div id="toast" role="status"></div>
+
+<section id="card" aria-label="Ant details" hidden>
+  <canvas id="cardPic" width="216" height="168" aria-hidden="true"></canvas>
+  <div class="who"><input id="antName" type="text" maxlength="18" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" aria-label="Ant name"><p id="antJob"></p></div>
+  <button class="btn" id="cardShut" aria-label="Close ant details"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+  <p id="antDoing"></p>
+  <div class="bars"><label>Belly<i><s id="barE"></s></i></label><label id="lblR">Rest<i><s id="barR"></s></i></label></div>
+  <p id="antDone"></p>
+</section>
+
+<nav id="tools" aria-label="Tools">
+  <div class="modes">
+    <button data-mode="move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M2 12h20M12 2l-3 3.4M12 2l3 3.4M12 22l-3-3.4M12 22l3-3.4M2 12l3.4-3M2 12l3.4 3M22 12l-3.4-3M22 12l-3.4 3"/></svg>Move</button>
+    <button data-mode="dig"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3l6 6M18 6l-8.5 8.5M7 11.500l5.500 5.500c-2 3.500-5.500 4.800-9.500 4C2.200 17 3.500 13.500 7 11.500z"/></svg>Dig</button>
+    <button data-mode="fill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 20c3-9 5-12 10-12s7 3 10 12zM8 14h.1M13 12h.1M16 17h.1M11 17h.1"/></svg>Fill</button>
+  </div>
+  <button id="home" aria-label="Find the queen" title="Find the queen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18L2 7l5.500 4L12 4l4.500 7L22 7l-1 11z"/></svg></button>
+</nav>
+
+<section class="sheet" id="panel" aria-label="Colony roster">
+  <header><h2 id="rosterName">The colony</h2><button class="btn" data-shut>Close</button></header>
+  <h3>Jobs</h3><ul id="jobs"></ul>
+  <h3>Rooms</h3><ul id="rooms"></ul>
+</section>
+
+<section class="sheet" id="menu" aria-label="Game menu">
+  <header><h2>Your colonies</h2><button class="btn" data-shut>Close</button></header>
+  <label class="field" for="colName">This colony’s name<input id="colName" type="text" maxlength="24" autocomplete="off" spellcheck="false" enterkeyhint="done"></label>
+  <ul id="colonies"></ul>
+  <button class="btn wide" id="fresh">Start a new colony</button>
+  <p class="note" id="saveNote">Colonies save by themselves in this browser.</p>
+</section>
+
+<script src="js/world.js"></script>
+<script src="js/ants.js"></script>
+<script src="js/draw.js"></script>
+<script src="js/save.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>

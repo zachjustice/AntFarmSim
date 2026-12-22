@@ -1,0 +1,76 @@
+/* Colonies are kept in localStorage: one small index, plus one entry per colony. */
+
+const mem = new Map(); let canSave = true;
+const store = {
+  get(k) { try { const v = localStorage.getItem(k); if (v !== null) return JSON.parse(v) } catch { } return mem.get(k) ?? null },
+  set(k, v) { mem.set(k, v); try { localStorage.setItem(k, JSON.stringify(v)); canSave = true } catch { canSave = false } },
+  del(k) { mem.delete(k); try { localStorage.removeItem(k) } catch { } }
+};
+const INDEX = 'antfarm:index', slotKey = id => 'antfarm:colony:' + id, OLD = 'pocket-ant-farm-1', R = Math.round, R2 = v => Math.round(v * 100) / 100;
+const PLACES = ['Crumb Hill', 'Acorn Row', 'Thimble Town', 'Pebble End', 'Clover Bottom', 'Biscuit Hollow', 'Root Street', 'Puddle Bank', 'Mossy Gap', 'Turnip Heights', 'Button Bay', 'Dandelion Down', 'Beetle’s Rest', 'Muffin Mound'];
+let colony = { id: '', name: '' }, did = {};
+const index = () => { const i = store.get(INDEX); return i && Array.isArray(i.list) ? i : { cur: '', list: [] } };
+const dayNo = () => Math.floor(clock / 300) + 1;
+
+/* the dug area as run-length text: 25 levels, A (solid) to Y (open), each followed by its run */
+function packDirt() {
+  const i0 = clamp(Math.floor((ext.l - X0) / C) - 4, 0, GX - 1), i1 = clamp(Math.ceil((ext.r - X0) / C) + 4, 0, GX - 1), j1 = clamp(Math.ceil((ext.b - Y0) / C) + 4, 2, GY - 1);
+  let s = '', last = -1, run = 0; const flush = () => { if (run) s += String.fromCharCode(65 + last) + (run > 1 ? run : '') };
+  for (let j = 2; j <= j1; j++) for (let i = i0; i <= i1; i++) { const v = f[j * GX + i], q = clamp((v > 0 ? Math.max(1, Math.ceil(v * 2)) : Math.floor(v * 2)) + 12, 0, 24); if (q === last) run++; else { flush(); last = q; run = 1 } } flush();
+  return { x: X0 + i0 * C, w: i1 - i0 + 1, h: j1 - 1, s };
+}
+function eachDirt(d, fn) { let n = 0; for (const m of d.s.matchAll(/([A-Y])(\d*)/g)) { const v = (m[1].charCodeAt(0) - 77) / 2; for (let k = +(m[2] || 1); k--; n++) fn(n % d.w, n / d.w | 0, v) } }
+function pack() {
+  return {
+    v: 2, name: colony.name, dirt: packDirt(), ext: { ...ext }, clock: R(clock), day, did, menuI, peak, digs, cam: [R(cam.x), R(cam.y), R2(cam.z)],
+    mound: [...mound].reduce((o, m, i) => { if (m > .1) o.push(R(X0 + i * C), R(m * 10) / 10); return o }, []),
+    ants: ants.map(a => [a.job, R(a.x), R(a.y), R(a.age), R(a.life), R2(a.e), R2(a.fed), a.name, a.mine, Object.values(a.st)]),
+    rooms: rooms.map(o => [nx(o.mid), ny(o.mid), o.role, o.why]),
+    items: items.filter(i => !i.top).map(i => [i.type, R(i.x), R(i.y), R(i.t), i.fed, i.kind || 0]), foods: foods.map(q => [q.kind, R(q.x), q.n, q.known])
+  };
+}
+function saveNow() {
+  if (!colony.id || !queen) return; store.set(slotKey(colony.id), pack());
+  const ix = index(); let e = ix.list.find(c => c.id === colony.id); if (!e) ix.list.push(e = { id: colony.id }); Object.assign(e, { name: colony.name, ants: ants.length, day: dayNo(), at: Date.now() }); ix.cur = colony.id; store.set(INDEX, ix);
+}
+
+function wipe() {
+  items = []; foods = []; ants = []; rooms = []; doors = []; tunnels = []; parts = []; trail = []; queen = bug = shaft = stroke = follow = null; bugT = 90; seedT = 30; roomId = 1; crumbs = digs = peak = settled = clock = sealT = navT = 0; day = .3; lackT = 0;
+  mound.fill(0); hole.fill(0); roomOf.fill(0); nav.fill(0); known.fill(0); comp.fill(0); dt.fill(0); for (let n = 0; n < N; n++) f[n] = clamp(-ny(n) - .01, -DEEP, DEEP);
+  Object.assign(ext, { l: 0, r: 0, b: 0 }); Object.assign(B, { l: -V.w0 * .72, r: V.w0 * .72, b: V.h0 * 1.25 }); dropTiles();
+}
+/* read a saved colony; v1 is the first version of the game, which stored every dig */
+function restore(d) {
+  wipe();
+  if (d.v === 1) for (let i = 0; i < d.digs.length; i += 3) dig(d.digs[i], d.digs[i + 1], d.digs[i + 2], 1);
+  else { const g = Math.round((d.dirt.x - X0) / C); eachDirt(d.dirt, (i, j, v) => { const n = (j + 2) * GX + g + i; if (n < N) f[n] = v }); Object.assign(ext, d.ext) }
+  growWorld(); for (let i = 0; i < d.mound.length; i += 2) mound[clamp(d.v === 1 ? d.mound[i] + (-1000 - X0) / C : Math.round((d.mound[i] - X0) / C), 0, GX - 1)] = d.mound[i + 1];
+  clock = d.clock || 0; day = d.day ?? .3; menuI = d.menuI || 0; digs = d.digs.length ? d.digs.length / 3 : d.digs || 0; Object.keys(d.did || {}).forEach(seen); lackT = clock;
+  rebuildNav(); rebuildRooms();
+  for (const [x, y, r, w] of d.rooms) { const o = rooms.find(o => o.id === roomOf[nodeAt(x, y)]); if (o && ROLE[r]) { o.role = r; o.why = w; slots(o) } }
+  for (const [j, x, y, age, life, e, fed, name, mine, st] of d.ants) if (JOB[j]) { const s = NOSTATS(); if (st) Object.keys(s).forEach((k, i) => s[k] = st[i] || 0); newAnt(j, x, y, { age, life: d.v === 1 ? life * 2 : life, e, fed, name: name || '', mine: mine || 0, st: s, doing: 'Waking up' }) }
+  if (!queen) throw Error('no queen'); peak = Math.max(d.peak || 0, ants.length); rebuildNav();
+  for (const [t, x, y, age, fed, kind] of d.items) { const it = item(t, x, y, { t: age, fed, fall: 1, kind: kind || undefined }); items.push(it); const o = rooms.find(o => o.id === roomOf[nodeAt(x, y)]); if (o && o.role && belongs(o, it)) put(o, it) }
+  for (const [k, x, n, kn] of d.foods) if (FOOD[k]) dropFood(x, k, { n, known: kn, y: -moundAt(x), falling: 0 });
+  unbury(); if (d.cam) [cam.x, cam.y, cam.z] = d.cam; else homeCam();
+}
+function begin() {
+  wipe(); const line = (p, r) => { for (let i = 0; i + 3 < p.length; i += 2) { const n = Math.ceil(Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]) / 4); for (let k = 0; k <= n; k++) dig(lerp(p[i], p[i + 2], k / n), lerp(p[i + 1], p[i + 3], k / n), r, 1) } };
+  line([-34, -3, -38, 40, -22, 76, 8, 106, 30, 140, 48, 176], TUN); line([28, 186, 40, 182, 72, 184, 86, 190], 25); line([-22, 78, -56, 92, -84, 104], TUN); line([-98, 112, -76, 114], 23);
+  rebuildNav(); rebuildRooms(); const q = rooms.find(o => o.y > 150) || rooms[0]; q.role = 'queen'; q.why = 'deep and safe'; slots(q);
+  newAnt('queen', 56, 195, { age: 999, e: 1, fed: .8 }); const spots = Array.from({ length: 60 }, (_, i) => nodeAt(-30 + i, 60 + i * 2)).filter(n => nav[n]);
+  ['nurse', 'nurse', 'nurse', 'digger', 'forager', 'forager', 'forager', 'digger', 'forager'].forEach((j, i) => { const n = i < 3 ? pick(q.floor) : i > 4 ? surf(rnd(-120, 120)) : pick(spots); newAnt(j, nx(n), ny(n), { age: 120 + i * 90 }) });
+  peak = ants.length; rebuildNav();
+  for (let i = 0; i < 4; i++) { const e = item(i < 2 ? 'egg' : i < 3 ? 'larva' : 'pupa', q.x, q.y, { t: rnd(12) }); items.push(e); put(q, e) } for (let i = 0; i < 4; i++) { const e = item('food', q.x, q.y, { kind: 'seed' }); items.push(e); put(q, e) }
+  for (let i = 0; i < 3; i++) items.push(item('dirt', [-60, -20, 20][i], [92, 70, 120][i], { fall: 1 })); for (let i = 0; i < 14; i++) heap(-34 + pick([-1, 1]) * rnd(26, 58), 4);
+  dropFood(92, 'berry', { y: -moundAt(92), falling: 0 }); homeCam();
+}
+
+/* ───────── colonies ───────── */
+const newId = () => Date.now().toString(36) + (Math.random() * 1296 | 0).toString(36);
+function newColony() { saveNow(); const used = index().list.map(c => c.name), l = PLACES.filter(p => !used.includes(p)); colony = { id: newId(), name: l.length ? pick(l) : 'Colony ' + (used.length + 1) }; begin(); saveNow() }
+function openColony(id, d = store.get(slotKey(id))) {
+  const e = index().list.find(c => c.id === id); colony = { id, name: (d && d.name) || (e && e.name) || pick(PLACES) };
+  try { if (!d) throw Error('missing'); restore(d) } catch (err) { console.warn('Could not read that colony, starting it over', err); if (d) store.set(slotKey(id) + ':unreadable', d); begin() } saveNow();
+}
+function deleteColony(id) { const ix = index(); ix.list = ix.list.filter(c => c.id !== id); store.set(INDEX, ix); store.del(slotKey(id)); if (id !== colony.id) return; colony = { id: '', name: '' }; const n = ix.list.sort((a, b) => b.at - a.at)[0]; n ? openColony(n.id) : newColony() }
