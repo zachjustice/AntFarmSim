@@ -4,13 +4,13 @@
 const cam = { x: 0, y: 200, z: 1, vx: 0, vy: 0, zoomed: 0 }; let S0 = 1, sharp = 2, follow = null, track = false, mode = 'dig', mark2 = null, hover = null;
 function layout() {
   const w = innerWidth || 390, h = innerHeight || 800, r = Math.min(sharp, devicePixelRatio || 1); S0 = Math.min(w / 350, h / 620); V.w0 = w / S0; V.h0 = h / S0; SK = -clamp(V.h0 * .235, 148, 235); V.dpr = r;
-  cv.width = bk.width = Math.round(w * r); cv.height = bk.height = Math.round(h * r); forgetPictures(); growWorld(); $('hFood').style.top = Math.max(108, -SK * S0 - 72) + 'px'; $('hDig').style.top = Math.min(h * .68, h - 190) + 'px'; aim();
+  cv.width = bk.width = Math.round(w * r); cv.height = bk.height = Math.round(h * r); forgetPictures(); growWorld(); $('hFood').style.top = Math.max(108, BAR - SK * S0 - 72) + 'px'; $('hDig').style.top = Math.min(h * .68, h - 190) + 'px'; aim();
 }
 /* the view can not be wider or taller than the explorable area */
 const zoomLimit = z => clamp(z, Math.max(.42, V.w0 / (B.r - B.l), V.h0 / (B.b - SK)), 2.4);
 function aim() {
   cam.z = zoomLimit(cam.z); V.s = S0 * cam.z; V.k = V.s * V.dpr; V.w = V.w0 / cam.z; V.h = V.h0 / cam.z;
-  const wide = B.r - B.l, low = B.b + 80 / V.s; cam.x = V.w >= wide ? (B.l + B.r) / 2 : clamp(cam.x, B.l + V.w / 2, B.r - V.w / 2); cam.y = V.h >= low - SK ? SK + V.h / 2 : clamp(cam.y, SK + V.h / 2, low - V.h / 2);
+  const wide = B.r - B.l, low = B.b + BAR / V.s, top = skyTop(); cam.x = V.w >= wide ? (B.l + B.r) / 2 : clamp(cam.x, B.l + V.w / 2, B.r - V.w / 2); cam.y = V.h >= low - top ? top + V.h / 2 : clamp(cam.y, top + V.h / 2, low - V.h / 2);
   V.l = cam.x - V.w / 2; V.r = V.l + V.w; V.t = cam.y - V.h / 2; V.b = V.t + V.h;
 }
 function homeCam() { Object.assign(cam, { x: 0, y: -1e4, z: 1, vx: 0, vy: 0 }); aim() }

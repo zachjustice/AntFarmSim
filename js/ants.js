@@ -12,7 +12,7 @@ const KIND = {
 };
 const THING = { food: 'some food', egg: 'an egg', larva: 'a larva', pupa: 'a cocoon', dirt: 'a clump of dirt', loot: 'treasure', twig: 'a twig', husk: 'a food scrap', body: 'a dead ant' };
 const MENU = ['berry', 'cookie', 'melon', 'cheese', 'grape', 'sugar'];
-function dropFood(x, kind, o = {}) { const k = kind || MENU[menuI++ % MENU.length]; foods.push({ id: uid++, kind: k, x: clamp(x, B.l + 20, B.r - 20), y: Math.max(V.t - 20, -230), vy: 60, falling: 1, n: KIND[k].bites, max: KIND[k].bites, known: 0, squash: 0, rot: rnd(-.2, .2), ...o }); if (foods.length > 40) foods.shift().n = 0 }
+function dropFood(x, kind, o = {}) { const k = kind || MENU[menuI++ % MENU.length]; foods.push({ id: uid++, kind: k, x: clamp(x, B.l + 20, B.r - 20), y: V.t - 20, vy: 60, falling: 1, n: KIND[k].bites, max: KIND[k].bites, known: 0, squash: 0, rot: rnd(-.2, .2), ...o }); if (foods.length > 40) foods.shift().n = 0 }
 function puff(x, y, col, slow) { if (parts.length < 260) parts.push({ x, y, vx: rnd(-40, 40) * (slow ? .7 : 1), vy: rnd(-70, -10) * (slow ? .6 : 1), life: rnd(.4, .9), col, r: rnd(1.2, 3), g: slow ? 40 : 240 }) }
 const stored = () => items.filter(i => i.type === 'food' && !i.held);
 const isBrood = i => i.type === 'egg' || i.type === 'larva' || i.type === 'pupa';

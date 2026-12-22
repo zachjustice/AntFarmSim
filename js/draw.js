@@ -1,6 +1,7 @@
 /* How everything looks: soil tiles, sprites and sky. frame.js puts it on the screen. */
 
-let SK = -150;                                  /* top of the sky */
+let SK = -150;                                  /* the sun and clouds stay below this height */
+const BAR = 80, skyTop = () => SK - BAR / V.s;  /* BAR: screen pixels the view can scroll past the sky and the dirt, so the buttons do not cover them */
 const rgb=new Map(),hex=s=>{let v=rgb.get(s);if(!v)rgb.set(s,v=[1,3,5].map(i=>parseInt(s.slice(i,i+2),16)));return v};
 function mixCol(a,b,t){const A=hex(a),B=hex(b);return`rgb(${A.map((v,i)=>Math.round(lerp(v,B[i],t))).join()})`}
 const world = q => q.setTransform(V.k, 0, 0, V.k, -V.l * V.k, -V.t * V.k);
@@ -158,9 +159,9 @@ function drawShroom(q,s){const g=.25+s.g*.9;q.save();q.translate(s.x,s.y+1);q.sc
 
 /* ───────── sky ───────── */
 const SKY=[[0,'#16204f','#3b4a86'],[.17,'#1c2a63','#51589a'],[.25,'#f58a6b','#ffd79a'],[.33,'#4fc4ea','#d5f3e4'],[.67,'#4fc4ea','#d5f3e4'],[.76,'#e8637a','#ffc27a'],[.84,'#1c2a63','#51589a'],[1,'#16204f','#3b4a86']];
-function drawSky(q){let i=0;while(i<SKY.length-2&&SKY[i+1][0]<day)i++;const A=SKY[i],B=SKY[i+1],t=(day-A[0])/(B[0]-A[0]),n=dark();
-  const g=q.createLinearGradient(0,SK,0,0);g.addColorStop(0,mixCol(A[1],B[1],t));g.addColorStop(1,mixCol(A[2],B[2],t));q.fillStyle=g;q.fillRect(V.l,SK-2,V.w,-SK+6);
-  if(n>0){q.fillStyle='#fff';q.globalAlpha=n;for(let k=0;k<V.w/13;k++){const s=.6+hash(k,1)*1.1;q.beginPath();q.arc(V.l+hash(k,2)*V.w,SK+hash(k,3)*-SK*.7,s*(calm?1:.8+.3*Math.sin(clock*2+k)),0,TAU);q.fill()}q.globalAlpha=1}
+function drawSky(q){let i=0;while(i<SKY.length-2&&SKY[i+1][0]<day)i++;const A=SKY[i],B=SKY[i+1],t=(day-A[0])/(B[0]-A[0]),n=dark(),top=skyTop();
+  const g=q.createLinearGradient(0,top,0,0);g.addColorStop(0,mixCol(A[1],B[1],t));g.addColorStop(1,mixCol(A[2],B[2],t));q.fillStyle=g;q.fillRect(V.l,top-2,V.w,-top+6);
+  if(n>0){q.fillStyle='#fff';q.globalAlpha=n;for(let k=0;k<V.w/13*top/SK;k++){const s=.6+hash(k,1)*1.1;q.beginPath();q.arc(V.l+hash(k,2)*V.w,top+hash(k,3)*-top*.7,s*(calm?1:.8+.3*Math.sin(clock*2+k)),0,TAU);q.fill()}q.globalAlpha=1}
   const orb=(p,moon)=>{if(p<0||p>1)return;const x=V.l+V.w*(.08+.84*p),y=-18-Math.sin(p*Math.PI)*(-SK-62);if(moon){q.fillStyle='#fff3c9';q.beginPath();q.arc(x,y,15,0,TAU);q.fill();q.fillStyle='#e6d49a';for(const[a,b,r]of[[-4,-4,3],[5,2,4],[-3,7,2]]){q.beginPath();q.arc(x+a,y+b,r,0,TAU);q.fill()}}else{q.fillStyle='#fff2a855';q.beginPath();q.arc(x,y,30,0,TAU);q.fill();q.fillStyle='#ffd840';q.beginPath();q.arc(x,y,19,0,TAU);q.fill();q.fillStyle='#ffeb8a';q.beginPath();q.arc(x-5,y-5,8,0,TAU);q.fill()}};
   orb((day-.2)/.6);orb(day>.8?(day-.8)/.4:(day+.2)/.4,1);
   q.fillStyle=mixCol('#ffffff','#6a74b0',n);for(let k=0;k<Math.ceil(V.w/210)+1;k++){const span=V.w+160,x=V.l-80+((k*230+hash(k,9)*90+(calm?0:clock*(3+k%2*2)))%span),y=SK+74+hash(k,4)*Math.max(10,-SK-130);q.beginPath();for(const[a,b,r]of[[0,0,11],[13,-6,14],[29,-2,12],[42,2,8]])q.arc(x+a,y+b,r,0,TAU);q.fill()}

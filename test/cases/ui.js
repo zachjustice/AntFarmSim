@@ -27,13 +27,21 @@ module.exports = (test, assert) => {
     await t('touchEnd', [100, 300, 1]); await t('touchMove', [301, 300, 2], [260, 601, 3]); assert.equal(await run(() => pts.size), 2, 'setup: two fingers are left'); const b = await run(middle); await t('touchEnd');
     near(assert, b.z * 100, a.z * 100, 5, 'zoom in percent'); near(assert, b.y, a.y, 8, 'height of the view');
   });
+  for (const [name, width, height] of [['a phone', 390, 780], ['a phone held sideways', 844, 390], ['a computer', 1440, 800]]) test('there is open sky below the buttons when scrolled to the top on ' + name, { width, height }, async ({ page, run }) => {
+    await page.mouse.move(200, 300);
+    for (const z of [.42, 1, 2.4]) {
+      await run(z => { cam.z = z; cam.y = 500; aim() }, z); for (let i = 0; i < 4; i++) await page.mouse.wheel(0, -1000); await page.waitForTimeout(100);
+      const r = await run(() => { day = .5; render(); hud(); const p = [...bc.getImageData(bk.width >> 1, 2, 1, 1).data]; return { gap: -V.t * V.s - $('wish').getBoundingClientRect().bottom, blue: p[2] > p[0] } });
+      assert.ok(r.gap >= 50, `at zoom ${z} there are only ${Math.round(r.gap)} pixels between the buttons and the ground`); assert.ok(r.blue, `at zoom ${z} the top of the screen is not sky`);
+    }
+  });
   test('the food marker follows the mouse when the wheel scrolls the view', async ({ page, run }) => {
     await run(() => tidyHints()); await page.waitForTimeout(600); await page.mouse.move(120, 130); await page.mouse.move(121, 130); await page.waitForTimeout(50); await page.mouse.wheel(60, 0); await page.waitForTimeout(150);
     await run(() => render()); const a = await shot(page); await page.mouse.move(700, 700); await run(() => { hover = null; render() }); const b = await shot(page), d = await diff(page, a, b, [0, 95, 390, 200]);
     assert.ok(d.n > 30, 'a marker should be on screen'); near(assert, d.x, 121, 8, 'the marker is at the mouse');
   });
   test('the food marker goes away when the wheel moves the ground away from the mouse', async ({ page, run }) => {
-    await run(() => tidyHints()); await page.waitForTimeout(600); await page.mouse.move(120, 170); await page.mouse.move(121, 170); await page.waitForTimeout(50); await page.mouse.wheel(0, 60); await page.waitForTimeout(150);
+    await run(() => tidyHints()); await page.waitForTimeout(600); const y = await run(() => Math.round(-V.t * V.s) - 13); await page.mouse.move(120, y); await page.mouse.move(121, y); await page.waitForTimeout(50); await page.mouse.wheel(0, 60); await page.waitForTimeout(150);
     await run(() => render()); const a = await shot(page); await page.dispatchEvent('#farm', 'pointerleave'); await run(() => render()); const b = await shot(page), d = await diff(page, a, b);
     assert.equal(d.n, 0, 'the mouse is over dirt, but the food marker is still drawn above the ground');
   });
@@ -50,7 +58,7 @@ module.exports = (test, assert) => {
     if (r.n) near(assert, r.x, 1200, 40, 'screen position of the hole after a click at 1200');
   });
   test('the hints go away when the view is scrolled with two fingers', async ({ page, run, context }) => {
-    const t = await touch(context, page); await t('touchStart', [120, 500, 1]); await t('touchStart', [120, 500, 1], [260, 500, 2]); for (let i = 1; i <= 10; i++) await t('touchMove', [120, 500 - i * 30, 1], [260, 500 - i * 30, 2]); await t('touchEnd'); await page.waitForTimeout(600);
+    const t = await touch(context, page); await t('touchStart', [120, 500, 1]); await t('touchStart', [120, 500, 1], [260, 500, 2]); for (let i = 1; i <= 10; i++) await t('touchMove', [120, 500 - i * 40, 1], [260, 500 - i * 40, 2]); await t('touchEnd'); await page.waitForTimeout(600);
     assert.ok(await run(() => V.t > 50), 'setup: the view moved down'); assert.equal(await page.locator('#hFood').isVisible(), false, 'the hint about tapping above the ground is still shown, with no ground on screen');
   });
   test('the view stays on the queen after the crown button is pressed during a fling', async ({ page, run }) => {
