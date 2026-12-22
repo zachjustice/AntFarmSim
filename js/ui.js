@@ -1,7 +1,7 @@
 /* The camera, fingers and mouse, the panels, and the main loop. */
 
 /* ───────── camera ───────── */
-const cam = { x: 0, y: 200, z: 1, vx: 0, vy: 0, zoomed: 0 }; let S0 = 1, sharp = 2, follow = null, track = false, mode = 'dig';
+const cam = { x: 0, y: 200, z: 1, vx: 0, vy: 0, zoomed: 0 }; let S0 = 1, sharp = 2, follow = null, track = false, mode = 'dig', mark2 = null, hover = null;
 function layout() {
   const w = innerWidth || 390, h = innerHeight || 800, r = Math.min(sharp, devicePixelRatio || 1); S0 = Math.min(w / 350, h / 620); V.w0 = w / S0; V.h0 = h / S0; SK = -clamp(V.h0 * .235, 148, 235); V.dpr = r;
   cv.width = Math.round(w * r); cv.height = Math.round(h * r); growWorld(); $('hFood').style.top = Math.max(108, -SK * S0 - 72) + 'px'; $('hDig').style.top = Math.min(h * .68, h - 190) + 'px'; aim();
@@ -34,51 +34,62 @@ function strokeOn(p) { const q = inDirt(p); Object.assign(stroke, q, { on: 1, bo
 function strokeEnd() { const s = stroke; stroke = null; if (!s || !s.on) return; if (s.fill) packPockets(); else caveIn(s.box); navT = 0 }
 function feed(x) { dropFood(x); seen('food') }
 cv.addEventListener('pointerdown', e => {
-  if (e.button > 1) return; e.preventDefault(); if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); shut(); try { cv.setPointerCapture(e.pointerId) } catch { }
-  const p = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, at: performance.now(), moved: 0, pan: mode === 'move' || e.button === 1 }; pts.set(e.pointerId, p); cam.vx = cam.vy = 0; glide = null;
-  if (pts.size === 2) { strokeEnd(); const [a, b] = [...pts.values()]; a.pan = b.pan = true; a.moved = b.moved = 99; pinch = { d: Math.max(20, hyp(a, b)), z: cam.z, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; track = false; return }
-  if (!p.pan && pts.size === 1) { const w = toWorld(p.x, p.y); stroke = { fill: mode === 'fill', on: 0, at: p, sky: w.y <= 7, x: w.x, y: w.y, fed: 0, fx: w.x } }
+  if (e.button > 1) return; e.preventDefault(); if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); const busy = shut() || closeFind(); hover = null; try { cv.setPointerCapture(e.pointerId) } catch { }
+  const p = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, at: performance.now(), moved: 0, pan: mode === 'move' || e.button === 1 }; pts.set(e.pointerId, p); cam.vx = cam.vy = 0; glide = null; const w = toWorld(p.x, p.y); p.busy = busy; p.sky = !e.button && w.y <= 7 && !(mode === 'move' && antAt(w)); if (p.sky && !busy && $('card').hidden && pts.size === 1) mark2 = { x: w.x, y: w.y };
+  if (pts.size === 2) { mark2 = null; strokeEnd(); const [a, b] = [...pts.values()]; a.pan = b.pan = true; a.moved = b.moved = 99; pinch = { d: Math.max(20, hyp(a, b)), z: cam.z, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; track = false; return }
+  if (!p.pan && pts.size === 1) stroke = { fill: mode === 'fill', on: 0, at: p, sky: w.y <= 7, x: w.x, y: w.y };
 });
 cv.addEventListener('pointermove', e => {
-  const p = pts.get(e.pointerId); if (!p) return; const dx = e.clientX - p.x, dy = e.clientY - p.y, now = performance.now(), gap = Math.max(8, now - (p.t || p.at)) / 1000; p.x = e.clientX; p.y = e.clientY; p.t = now; p.moved = Math.max(p.moved, Math.hypot(p.x - p.x0, p.y - p.y0));
+  const p = pts.get(e.pointerId); if (!p) { if (e.pointerType === 'mouse' && !pts.size) { const w = toWorld(e.clientX, e.clientY); hover = w.y <= 7 && !(mode === 'move' && antAt(w)) ? w : null } return } const dx = e.clientX - p.x, dy = e.clientY - p.y, now = performance.now(), gap = Math.max(8, now - (p.t || p.at)) / 1000; p.x = e.clientX; p.y = e.clientY; p.t = now; p.moved = Math.max(p.moved, Math.hypot(p.x - p.x0, p.y - p.y0)); if (p.moved >= 9) mark2 = null;
   if (pinch && pts.size > 1) { const [a, b] = [...pts.values()], x = (a.x + b.x) / 2, y = (a.y + b.y) / 2; cam.x -= (x - pinch.x) / V.s; cam.y -= (y - pinch.y) / V.s; pinch.x = x; pinch.y = y; aim(); zoomAt(pinch.z * hyp(a, b) / pinch.d, x, y); return }
   if (p.pan) { if (p.moved > 7) { track = false; cam.x -= dx / V.s; cam.y -= dy / V.s; cam.vx = lerp(cam.vx, -dx / V.s / gap, .4); cam.vy = lerp(cam.vy, -dy / V.s / gap, .4); aim(); tidyHints() } return }
   const s = stroke; if (!s) return; const w = toWorld(p.x, p.y);
   if (s.on) return strokeTo(w); if (p.moved < 5) return;
   if (!s.sky) { strokeOn(toWorld(p.x0, p.y0)); return strokeTo(w) }
-  if (w.y > 10) { strokeOn({ x: s.x, y: -3 }); strokeTo(w); s.sky = 0 }
-  else { if (Math.abs(w.x - s.fx) > 60) { s.fx = w.x; s.fed = 1; feed(w.x) } s.x = w.x }
+  if (w.y > 10) { strokeOn({ x: s.x, y: -3 }); strokeTo(w); s.sky = 0; mark2 = null } else s.x = w.x;
 });
 function release(e, ok) {
-  const p = pts.get(e.pointerId); if (!p) return; pts.delete(e.pointerId); if (pinch) { if (pts.size < 2) pinch = null; cam.vx = cam.vy = 0; return }
-  if (p.pan) { if (performance.now() - (p.t || 0) > 80) cam.vx = cam.vy = 0; if (ok && p.moved < 8) { cam.vx = cam.vy = 0; tapAnt(toWorld(p.x, p.y)) } return }
-  const s = stroke; if (s && !s.on && ok) { if (s.sky) { if (!s.fed) feed(s.x) } else strokeOn({ x: s.x, y: s.y }) } strokeEnd();
+  const p = pts.get(e.pointerId); if (!p) return; pts.delete(e.pointerId); mark2 = null; if (pinch) { if (pts.size < 2) pinch = null; cam.vx = cam.vy = 0; return }
+  if (p.pan) { if (performance.now() - (p.t || 0) > 80) cam.vx = cam.vy = 0; if (ok && p.moved < 8) { cam.vx = cam.vy = 0; if (p.sky) { if (!p.busy && $('card').hidden) feed(toWorld(p.x, p.y).x); else closeCard() } else if (!e.button) tapAnt(toWorld(p.x, p.y)) } return }
+  const s = stroke; if (s && !s.on && ok && !p.busy) { if (s.sky) { if (p.moved < 9) feed(s.x) } else { const l = !s.fill && lootAt(s); l ? meetLoot(l) : strokeOn({ x: s.x, y: s.y }) } } strokeEnd();
 }
 cv.addEventListener('pointerup', e => release(e, 1)); cv.addEventListener('pointercancel', e => release(e, 0)); cv.addEventListener('contextmenu', e => e.preventDefault());
 cv.addEventListener('wheel', e => { e.preventDefault(); track = false; glide = null; const u = e.deltaMode ? 30 : 1; if (e.ctrlKey || e.metaKey) zoomAt(cam.z * Math.exp(-e.deltaY * u * .008), e.clientX, e.clientY); else { cam.x += (e.shiftKey ? e.deltaY : e.deltaX) * u / V.s; cam.y += (e.shiftKey ? 0 : e.deltaY) * u / V.s; aim(); tidyHints() } }, { passive: false });
 for (const t of ['gesturestart', 'gesturechange']) addEventListener(t, e => e.preventDefault());
 
 /* ───────── modes and hints ───────── */
-const TIPS = { move: 'Drag to look around. Tap an ant to meet it.', dig: 'Drag to dig. Tap the grass to feed the ants.', fill: 'Drag to pack dirt back in.' };
+const TIPS = { move: 'Drag to look around. Tap an ant or some treasure.', dig: 'Drag in the dirt to dig.', fill: 'Drag to pack dirt back in.' };
+cv.addEventListener('pointerleave', () => { hover = null });
 let toastT = 0; function toast(s, t = 2600) { $('toast').textContent = s; $('toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), t) }
-function setMode(m, quiet) { mode = m; for (const b of document.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', b.dataset.mode === m); cv.classList.toggle('move', m === 'move'); if (m !== 'move') closeCard(); if (!quiet) toast(TIPS[m]); showHints() }
+function setMode(m, quiet) { mode = m; for (const b of document.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', b.dataset.mode === m); cv.classList.toggle('move', m === 'move'); closeFind(); if (m !== 'move') closeCard(); if (!quiet) toast(TIPS[m]); showHints() }
 for (const b of document.querySelectorAll('[data-mode]')) b.onclick = () => setMode(b.dataset.mode);
 $('home').onclick = () => { if (!queen) return; tidyHints(); cam.z = Math.max(.8, cam.z); flyTo({ x: queen.px, y: queen.py }); if (mode === 'move') meet(queen) };
 function seen(k) { did[k] = 1; showHints() }
 let away = 0; function tidyHints() { if (!away) { away = 1; showHints() } }
-function showHints() { $('hDig').classList.toggle('gone', !!did.dig || !!away || mode !== 'dig'); $('hFood').classList.toggle('gone', !!did.food || !!away || mode !== 'dig') }
+function showHints() { $('hDig').classList.toggle('gone', !!did.dig || !!away || mode !== 'dig'); $('hFood').classList.toggle('gone', !!did.food || !!away) }
 
 /* ───────── meeting an ant ───────── */
-function tapAnt(p) { let b = null, bd = 24 / Math.min(1, V.s); for (const a of ants) { const r = a.job === 'queen' ? 14 : 0, d = Math.hypot(a.px + a.ux * 7 - p.x, a.py + a.uy * 7 - p.y) - r; if (d < bd) { bd = d; b = a } } b ? meet(b) : closeCard() }
-function meet(a) { follow = a; track = true; glide = null; $('card').hidden = false; $('antName').value = a.name; fillCard() }
+function antAt(p) { let b = null, bd = 24 / Math.min(1, V.s); for (const a of ants) { const r = a.job === 'queen' ? 14 : 0, d = Math.hypot(a.px + a.ux * 7 - p.x, a.py + a.uy * 7 - p.y) - r; if (d < bd) { bd = d; b = a } } return b }
+function lootAt(p) { let b = null, bd = 20 / Math.min(1, V.s); for (const i of items) if (i.type === 'loot') { const d = Math.hypot(i.x - p.x, i.y - p.y); if (d < bd) { bd = d; b = i } } return b }
+function tapAnt(p) { const a = antAt(p), l = lootAt(p), far = a ? Math.hypot(a.px + a.ux * 7 - p.x, a.py + a.uy * 7 - p.y) : 1e9; l && Math.hypot(l.x - p.x, l.y - p.y) < far + 4 ? meetLoot(l) : a ? meet(a) : closeCard() }
+function meetLoot(l) {
+  closeCard(); const F = FIND[l.kind], q = $('findPic').getContext('2d'); q.setTransform(1, 0, 0, 1, 0, 0); q.clearRect(0, 0, 216, 168); q.setTransform(5, 0, 0, 5, 108, 84); q.lineCap = 'round'; F.draw(q);
+  $('findName').textContent = F.n; $('findSay').textContent = F.say; const same = items.filter(i => i.type === 'loot' && i.kind === l.kind).length;
+  $('findMeta').textContent = `Dug up on day ${l.day}, ${l.deep} cm down. ` + (l.held ? `On its way home with ${l.held.name}.` : l.room ? (l.by1 ? `Carried here by ${l.by1}.` : 'On show in the treasure room.') : rolesOf('treasure').length ? 'Waiting for someone to carry it home.' : 'It needs a treasure room to live in.') + (same > 1 ? ` One of ${same} like it.` : '');
+  $('findSet').textContent = `${lootKinds()} of ${Object.keys(FIND).length} kinds found`; $('find').hidden = false;
+}
+function closeFind() { const was = !$('find').hidden; $('find').hidden = true; return was }
+$('findShut').onclick = closeFind; onFind.push(l => toast(`You dug up a ${FIND[l.kind].n.toLowerCase()}!`.replace('a old', 'an old')));
+function meet(a) { closeFind(); follow = a; track = true; glide = null; $('card').hidden = false; $('antName').value = a.name; fillCard() }
 function closeCard() { if (document.activeElement === $('antName')) $('antName').blur(); follow = null; track = false; $('card').hidden = true }
-const DONE = { food: n => `${n} food brought home`, dirt: n => `${n} dirt hauled`, fed: n => `${n} ${n === 1 ? 'meal' : 'meals'} served`, eggs: n => `${n} ${n === 1 ? 'egg' : 'eggs'} laid`, bugs: n => `${n} ${n === 1 ? 'beetle' : 'beetles'} chased off`, tidy: n => `${n} trash taken out`, shrooms: n => `${n} ${n === 1 ? 'mushroom' : 'mushrooms'} picked` };
+const DONE = { food: n => `${n} food brought home`, dirt: n => `${n} dirt hauled`, fed: n => `${n} ${n === 1 ? 'meal' : 'meals'} served`, eggs: n => `${n} ${n === 1 ? 'egg' : 'eggs'} laid`, bugs: n => `${n} ${n === 1 ? 'beetle' : 'beetles'} chased off`, tidy: n => `${n} trash taken out`, shrooms: n => `${n} ${n === 1 ? 'mushroom' : 'mushrooms'} picked`, loot: n => `${n} ${n === 1 ? 'treasure' : 'treasures'} rescued`, built: n => `${n} ${n === 1 ? 'twig' : 'twigs'} built with` };
+const LOVES = { music: 'dancing', paint: 'painting', checkers: 'checkers', ball: 'football', knit: 'knitting', book: 'reading' };
 const daysOld = a => { const d = Math.floor(a.age / 300); return d < 1 ? 'hatched today' : d === 1 ? '1 day old' : d + ' days old' };
 function fillCard() {
   const a = follow; if (!a) return; const Q = a.job === 'queen'; portrait($('cardPic'), { job: a.job, age: a.age, hue: a.hue }, Q ? 3.2 : 5, Q ? 126 : 96, Q ? 128 : 136);
   $('antJob').textContent = JOB[a.job].one + ', ' + daysOld(a) + (a.age > a.life * .85 && !Q ? ', getting on a bit' : ''); $('antDoing').textContent = a.sleep > 0 ? 'Napping' : a.doing;
-  const e = Q ? a.fed : a.e, bar = (el, v) => { el.style.width = clamp(v, 0, 1) * 100 + '%' }; bar($('barE'), e); $('barE').className = e < .25 ? 'low' : ''; bar($('barR'), 1 - a.tired); $('lblR').hidden = Q;
-  $('antDone').textContent = Object.entries(a.st).filter(([, n]) => n).map(([k, n]) => DONE[k](n)).join(', ') || 'Nothing to brag about yet';
+  const e = Q ? a.fed : a.e, bar = (el, v) => { el.style.width = clamp(v, 0, 1) * 100 + '%' }; bar($('barE'), e); $('barE').className = e < .25 ? 'low' : ''; bar($('barR'), 1 - a.tired); $('lblR').hidden = $('lblF').hidden = Q; bar($('barF'), a.fun);
+  $('antDone').textContent = Object.entries(a.st).filter(([, n]) => n).map(([k, n]) => DONE[k](n)).join(', ') || 'Nothing to brag about yet'; if (!Q) $('antDone').textContent += `. Loves ${LOVES[a.hob]}.`;
 }
 $('cardShut').onclick = closeCard;
 $('antName').oninput = e => { const v = e.target.value.trim(); if (follow && v) { follow.name = v; follow.mine = 1 } };
@@ -88,10 +99,10 @@ onDeath.push(a => { if (a !== follow && !a.mine) return; if (a === follow) close
 
 /* ───────── panels ───────── */
 const sheets = { panel: $('stats'), menu: $('menuBtn') };
-function shut() { for (const id in sheets) { $(id).classList.remove('open'); sheets[id].setAttribute('aria-expanded', false) } }
-function show(id) { const was = $(id).classList.contains('open'); shut(); closeCard(); if (was) return; $(id).classList.add('open'); sheets[id].setAttribute('aria-expanded', true); id === 'menu' ? listColonies() : (portraits(), roster()) }
+function shut() { let was = false; for (const id in sheets) { was = was || $(id).classList.contains('open'); $(id).classList.remove('open'); sheets[id].setAttribute('aria-expanded', false) } return was }
+function show(id) { const was = $(id).classList.contains('open'); shut(); closeCard(); closeFind(); if (was) return; $(id).classList.add('open'); sheets[id].setAttribute('aria-expanded', true); id === 'menu' ? listColonies() : (portraits(), roster()) }
 for (const id in sheets) sheets[id].onclick = () => show(id); for (const b of document.querySelectorAll('[data-shut]')) b.onclick = shut;
-addEventListener('keydown', e => { if (e.key === 'Escape') { shut(); closeCard() } const m = { 1: 'move', 2: 'dig', 3: 'fill' }[e.key]; if (m) setMode(m); const k = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (k) { track = false; tidyHints(); cam.vx = k[0] * 420 / cam.z; cam.vy = k[1] * 420 / cam.z } });
+addEventListener('keydown', e => { if (e.key === 'Escape') { shut(); closeCard(); closeFind() } const m = { 1: 'move', 2: 'dig', 3: 'fill' }[e.key]; if (m) setMode(m); const k = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (k) { track = false; tidyHints(); cam.vx = k[0] * 420 / cam.z; cam.vy = k[1] * 420 / cam.z } });
 $('jobs').innerHTML = Object.entries(JOB).map(([k, j]) => `<li><canvas width="186" height="138" id="s-${k}" aria-hidden="true"></canvas><div><b>${j.n}</b><span>${j.d}</span></div><strong id="n-${k}">0</strong></li>`).join('');
 function portraits() { for (const k in JOB) portrait($('s-' + k), { job: k }, k === 'queen' ? 2.75 : k === 'guard' ? 4.1 : 4.8, k === 'queen' ? 110 : 88, k === 'queen' ? 108 : 116) }
 function roster() {

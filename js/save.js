@@ -24,9 +24,9 @@ function pack() {
   return {
     v: 2, name: colony.name, dirt: packDirt(), ext: { ...ext }, clock: R(clock), day, did, menuI, peak, digs, cam: [R(cam.x), R(cam.y), R2(cam.z)],
     mound: [...mound].reduce((o, m, i) => { if (m > .1) o.push(R(X0 + i * C), R(m * 10) / 10); return o }, []),
-    ants: ants.map(a => [a.job, R(a.x), R(a.y), R(a.age), R(a.life), R2(a.e), R2(a.fed), a.name, a.mine, Object.values(a.st)]),
+    ants: ants.map(a => [a.job, R(a.x), R(a.y), R(a.age), R(a.life), R2(a.e), R2(a.fed), a.name, a.mine, Object.values(a.st), a.hob, R2(a.fun)]),
     rooms: rooms.map(o => [nx(o.mid), ny(o.mid), o.role, o.why]),
-    items: items.filter(i => !i.top).map(i => [i.type, R(i.x), R(i.y), R(i.t), i.fed, i.kind || 0]), foods: foods.map(q => [q.kind, R(q.x), q.n, q.known])
+    items: items.filter(i => !i.top).map(i => [i.type, R(i.x), R(i.y), R(i.t), i.fed, i.kind || 0, ...(i.type === 'loot' ? [[i.key, i.deep, i.day, i.by1]] : [])]), taken: [...taken], wood: packWood(), foods: foods.map(q => [q.kind, R(q.x), q.n, q.known])
   };
 }
 function saveNow() {
@@ -36,7 +36,7 @@ function saveNow() {
 
 function wipe() {
   items = []; foods = []; ants = []; rooms = []; doors = []; tunnels = []; parts = []; trail = []; queen = bug = shaft = stroke = follow = null; bugT = 90; seedT = 30; roomId = 1; crumbs = digs = peak = settled = clock = sealT = navT = 0; day = .3; lackT = 0;
-  mound.fill(0); hole.fill(0); roomOf.fill(0); nav.fill(0); known.fill(0); comp.fill(0); dt.fill(0); for (let n = 0; n < N; n++) f[n] = clamp(-ny(n) - .01, -DEEP, DEEP);
+  taken = new Set(); wood.fill(0); W.fill(1); landReady = false; landDirty = true; mound.fill(0); hole.fill(0); roomOf.fill(0); nav.fill(0); known.fill(0); comp.fill(0); dt.fill(0); for (let n = 0; n < N; n++) f[n] = clamp(-ny(n) - .01, -DEEP, DEEP);
   Object.assign(ext, { l: 0, r: 0, b: 0 }); Object.assign(B, { l: -V.w0 * .72, r: V.w0 * .72, b: V.h0 * 1.25 }); dropTiles();
 }
 /* read a saved colony; v1 is the first version of the game, which stored every dig */
@@ -44,20 +44,21 @@ function restore(d) {
   wipe();
   if (d.v === 1) for (let i = 0; i < d.digs.length; i += 3) dig(d.digs[i], d.digs[i + 1], d.digs[i + 2], 1);
   else { const g = Math.round((d.dirt.x - X0) / C); eachDirt(d.dirt, (i, j, v) => { const n = (j + 2) * GX + g + i; if (n < N) f[n] = v }); Object.assign(ext, d.ext) }
+  taken = new Set(d.taken || []); unpackWood(d.wood);
   growWorld(); for (let i = 0; i < d.mound.length; i += 2) mound[clamp(d.v === 1 ? d.mound[i] + (-1000 - X0) / C : Math.round((d.mound[i] - X0) / C), 0, GX - 1)] = d.mound[i + 1];
   clock = d.clock || 0; day = d.day ?? .3; menuI = d.menuI || 0; digs = d.digs.length ? d.digs.length / 3 : d.digs || 0; Object.keys(d.did || {}).forEach(seen); lackT = clock;
-  rebuildNav(); rebuildRooms();
-  for (const [x, y, r, w] of d.rooms) { const o = rooms.find(o => o.id === roomOf[nodeAt(x, y)]); if (o && ROLE[r]) { o.role = r; o.why = w; slots(o) } }
-  for (const [j, x, y, age, life, e, fed, name, mine, st] of d.ants) if (JOB[j]) { const s = NOSTATS(); if (st) Object.keys(s).forEach((k, i) => s[k] = st[i] || 0); newAnt(j, x, y, { age, life: d.v === 1 ? life * 2 : life, e, fed, name: name || '', mine: mine || 0, st: s, doing: 'Waking up' }) }
+  rebuildNav(); const keepWood = wood.slice(); rebuildRooms(); for (let n = 0; n < N; n++) if (keepWood[n]) wood[n] = keepWood[n];
+  for (const [x, y, r, w] of d.rooms) { const o = rooms.find(o => o.id === roomOf[nodeAt(x, y)]); if (o && ROLE[r]) { o.role = r; o.why = w; fitOut(o) } } clearOldWood();
+  for (const [j, x, y, age, life, e, fed, name, mine, st, hob, fun] of d.ants) if (JOB[j]) { const s = NOSTATS(); if (st) Object.keys(s).forEach((k, i) => s[k] = st[i] || 0); newAnt(j, x, y, { age, life: d.v === 1 ? life * 2 : life, e, fed, name: name || '', mine: mine || 0, st: s, doing: 'Waking up', hob: HOBBY.includes(hob) ? hob : pick(HOBBY), fun: fun ?? rnd(.4, 1) }) }
   if (!queen) throw Error('no queen'); peak = Math.max(d.peak || 0, ants.length); rebuildNav();
-  for (const [t, x, y, age, fed, kind] of d.items) { const it = item(t, x, y, { t: age, fed, fall: 1, kind: kind || undefined }); items.push(it); const o = rooms.find(o => o.id === roomOf[nodeAt(x, y)]); if (o && o.role && belongs(o, it)) put(o, it) }
+  for (const [t, x, y, age, fed, kind, more] of d.items) { if (t === 'twig' || t === 'loot' && !FIND[kind]) continue; const it = item(t, x, y, { t: age, fed, fall: 1, kind: kind || undefined, ...(more ? { key: more[0], deep: more[1], day: more[2], by1: more[3] } : {}) }); items.push(it); const o = rooms.find(o => o.id === roomOf[nodeAt(x, y)]); if (o && o.role && belongs(o, it)) put(o, it) }
   for (const [k, x, n, kn] of d.foods) if (FOOD[k]) dropFood(x, k, { n, known: kn, y: -moundAt(x), falling: 0 });
-  unbury(); if (d.cam) [cam.x, cam.y, cam.z] = d.cam; else homeCam();
+  unbury(); sweepFinds(); parts = []; if (d.cam) [cam.x, cam.y, cam.z] = d.cam; else homeCam();
 }
 function begin() {
   wipe(); const line = (p, r) => { for (let i = 0; i + 3 < p.length; i += 2) { const n = Math.ceil(Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]) / 4); for (let k = 0; k <= n; k++) dig(lerp(p[i], p[i + 2], k / n), lerp(p[i + 1], p[i + 3], k / n), r, 1) } };
   line([-34, -3, -38, 40, -22, 76, 8, 106, 30, 140, 48, 176], TUN); line([28, 186, 40, 182, 72, 184, 86, 190], 25); line([-22, 78, -56, 92, -84, 104], TUN); line([-98, 112, -76, 114], 23);
-  rebuildNav(); rebuildRooms(); const q = rooms.find(o => o.y > 150) || rooms[0]; q.role = 'queen'; q.why = 'deep and safe'; slots(q);
+  rebuildNav(); rebuildRooms(); sweepFinds(); const q = rooms.find(o => o.y > 150) || rooms[0]; q.role = 'queen'; q.why = 'deep and safe'; fitOut(q);
   newAnt('queen', 56, 195, { age: 999, e: 1, fed: .8 }); const spots = Array.from({ length: 60 }, (_, i) => nodeAt(-30 + i, 60 + i * 2)).filter(n => nav[n]);
   ['nurse', 'nurse', 'nurse', 'digger', 'forager', 'forager', 'forager', 'digger', 'forager'].forEach((j, i) => { const n = i < 3 ? pick(q.floor) : i > 4 ? surf(rnd(-120, 120)) : pick(spots); newAnt(j, nx(n), ny(n), { age: 120 + i * 90 }) });
   peak = ants.length; rebuildNav();
