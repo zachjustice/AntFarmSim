@@ -4,7 +4,8 @@
 const $ = id => document.getElementById(id), TAU = Math.PI * 2, INK = '#3a1524';
 const rnd = (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, pick = a => a[Math.random() * a.length | 0];
-const hyp = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const len = (x, y) => Math.sqrt(x * x + y * y);   /* much faster than Math.hypot */
+const hyp = (a, b) => len(a.x - b.x, a.y - b.y);
 const hash = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296 };
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const near = (a, list) => { let b = null, bd = 1e9; for (const o of list) { const d = hyp(a, o); if (d < bd) { bd = d; b = o } } return b };
@@ -43,12 +44,12 @@ function carve(x, y, r, add, quiet) {
   let hit = 0;
   const i0 = Math.max(1, Math.floor((x - r - 3 - X0) / C)), i1 = Math.min(GX - 2, Math.ceil((x + r + 3 - X0) / C)), j0 = Math.max(add ? 1 : 2, Math.floor((y - r - 3 - Y0) / C)), j1 = Math.min(GY - 3, Math.ceil((y + r + 3 - Y0) / C));
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-    const n = j * GX + i, X = X0 + i * C, Y = Y0 + j * C, v = clamp(r - Math.hypot(X - x, Y - y) + (hash(i, j) - .5) * 2.4, -DEEP, DEEP);
-    if (add) { if (v > f[n]) { if (f[n] <= 0 && v > 0) { hit++; known[n] = 1 } f[n] = v } }
-    else if (-v < f[n]) { if (queen && Math.hypot(X - queen.px, Y - queen.py + 9) < 27) continue; if (f[n] > 0 && v >= 0) hit++; f[n] = -v; if (v >= 0) wood[n] = 0 }
+    const n = j * GX + i, X = X0 + i * C, Y = Y0 + j * C, v = clamp(r - len(X - x, Y - y) + (hash(i, j) - .5) * 2.4, -DEEP, DEEP);
+    if (add) { if (v > f[n]) { if (f[n] <= 0 && v > 0) { hit++; known[n] = 1 } f[n] = half(v) } }
+    else if (-v < f[n]) { if (queen && len(X - queen.px, Y - queen.py + 9) < 27) continue; if (f[n] > 0 && v >= 0) hit++; f[n] = half(-v); if (v >= 0) wood[n] = 0 }
   }
   if (!hit) return 0;
-  digs++; navDirty = roomsDirty = true; dirtyArea(x - r - 24, y - r - 24, x + r + 24, y + r + 24);
+  digs++; navDirty = roomsDirty = true; if (x - r < changed.l) changed.l = x - r; if (x + r > changed.r) changed.r = x + r; if (y - r < changed.t) changed.t = y - r; if (y + r > changed.b) changed.b = y + r; if (!add) forgetTrees(); dirtyArea(x - r - 24, y - r - 24, x + r + 24, y + r + 24);
   if (add) { ext.l = Math.min(ext.l, x - r); ext.r = Math.max(ext.r, x + r); ext.b = Math.max(ext.b, y + r); growWorld() }
   if (!quiet) {
     if (add) digUp(x, y, r);
@@ -57,6 +58,8 @@ function carve(x, y, r, add, quiet) {
   }
   return hit;
 }
+/* saves store the dirt in half steps, so use half steps from the start. Then nothing moves when a save is loaded */
+const half = v => v > 0 ? Math.max(.5, Math.ceil(v * 2) / 2) : Math.floor(v * 2) / 2;
 const dig = (x, y, r = TUN, quiet) => carve(x, y, r, 1, quiet), fill = (x, y, r = TUN) => carve(x, y, r, 0);
 
 /* remove small pieces of dirt that are cut off on all sides, so drawing a circle makes a room */
@@ -81,24 +84,31 @@ function packPockets() {
 }
 
 /* ───────── where ants can walk ───────── */
-const D8 = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]].map(([x, y, c]) => ({ d: y * GX + x, x, y, c }));
+const D8 = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]].map(([x, y, c]) => ({ d: y * GX + x, x, y, c })), STEP8 = Int32Array.from(D8, e => e.d);
 const navBox = () => ({ i0: Math.max(1, Math.floor((B.l - X0) / C)), i1: Math.min(GX - 2, Math.ceil((B.r - X0) / C)), j1: Math.min(GY - 3, Math.ceil((ext.b - Y0) / C) + 4) });
-function rebuildNav() {
+const Q0 = new Int32Array(N);                   /* a shared work list for the flood fills below */
+function rebuildNav(later) {
   navDirty = false; const { i0, i1, j1 } = navBox(), D = 1.414;
-  for (let j = 0; j <= j1; j++) for (let n = j * GX + i0; n <= j * GX + i1; n++) dt[n] = f[n] > 0 ? 99 : 0;
-  for (let j = 0; j <= j1; j++) for (let n = j * GX + i0; n <= j * GX + i1; n++) { if (!dt[n]) continue; let v = Math.min(dt[n], dt[n - 1] + 1 || 99); if (j) v = Math.min(v, dt[n - GX] + 1, dt[n - GX - 1] + D, dt[n - GX + 1] + D); dt[n] = v }
-  for (let j = j1; j >= 0; j--) for (let n = j * GX + i1; n >= j * GX + i0; n--) { if (!dt[n]) continue; dt[n] = Math.min(dt[n], dt[n + 1] + 1, dt[n + GX] + 1, dt[n + GX - 1] + D, dt[n + GX + 1] + D) }
-  const all = [];
-  for (let j = 0; j <= j1; j++) for (let n = j * GX + i0; n <= j * GX + i1; n++) { nav[n] = j === 1 ? 1 : j > 1 && f[n] > 0 ? 1 : 0; comp[n] = 0; if (nav[n]) { all.push(n); weigh(n) } }
+  for (let n = i0 - 1; n <= i1 + 1; n++) dt[n] = 1;
+  /* distance to the nearest wall: one pass down, one pass up */
+  for (let j = 1; j <= j1; j++) { let n = j * GX + i0, left = 0; dt[n - 1] = 0; for (const e = j * GX + i1; n <= e; n++) { if (f[n] <= 0) { dt[n] = left = 0; continue } let v = left + 1; const a = dt[n - GX] + 1, b = dt[n - GX - 1] + D, d = dt[n - GX + 1] + D; if (j === 1) v = 99; else { if (a < v) v = a; if (b < v) v = b; if (d < v) v = d } dt[n] = left = v } dt[n] = 0 }
+  let count = 0; for (let n = (j1 + 1) * GX + i0 - 1; n <= (j1 + 1) * GX + i1 + 1; n++) dt[n] = 0;
+  for (let j = j1; j >= 1; j--) for (let n = j * GX + i1, e = j * GX + i0; n >= e; n--) {
+    comp[n] = 0; let v = dt[n]; if (!v) { nav[n] = 0; continue } nav[n] = 1; if (dt[n + 1] + 1 < v) v = dt[n + 1] + 1; if (dt[n + GX] + 1 < v) v = dt[n + GX] + 1; if (dt[n + GX - 1] + D < v) v = dt[n + GX - 1] + D; if (dt[n + GX + 1] + D < v) v = dt[n + GX + 1] + D; dt[n] = v; weigh(n);
+  }
+  for (let n = i0; n <= i1; n++) { dt[n] = dt[n + GX] + 1; nav[n] = comp[n] = 0; if (!nav[n + GX]) { nav[n + GX] = 1; dt[n + GX] = 1 } weigh(n + GX) }
   let k = 0;
-  for (const s of all) { if (comp[s]) continue; k++; const q = [s]; comp[s] = k; for (let h = 0; h < q.length; h++) for (const e of D8) { const m = q[h] + e.d; if (m >= 0 && nav[m] && !comp[m]) { comp[m] = k; q.push(m) } } }
+  for (let j = 1; j <= j1; j++) for (let s = j * GX + i0, e = j * GX + i1; s <= e; s++) {
+    if (!nav[s] || comp[s]) continue; k++; let h = 0, t = 0; Q0[t++] = s; comp[s] = k;
+    while (h < t) { const n = Q0[h++]; for (let d = 0; d < 8; d++) { const m = n + STEP8[d]; if (m >= 0 && nav[m] && !comp[m] && (d < 4 || nav[n + D8[d].x] || nav[n + D8[d].y * GX])) { comp[m] = k; Q0[t++] = m } } }
+  }
   /* the main part of the nest is the part with the queen in it */
   const qn = queen ? nearNav(queen.x, queen.y) : -1; mainComp = qn >= 0 ? comp[qn] : comp[surf(0)];
   doors = []; let run = null;
   for (let i = i0; i <= i1 + 1; i++) { const n = 3 * GX + i, o = i <= i1 && f[n - GX] > 0 && f[n] > 0 && comp[n] === mainComp; if (o) { run = run || [i, i]; run[1] = i } else if (run) { doors.push({ x: X0 + C * (run[0] + run[1]) / 2, y: 0 }); run = null } }
   for (let i = 0; i < GX; i++) { hole[i] = 0; for (let d = -3; d <= 3; d++) if (f[2 * GX + clamp(i + d, 0, GX - 1)] > 0) hole[i] = 1; if (hole[i]) mound[i] = 0 }
   settle(); for (const it of items) if (!it.room && !it.held && !it.top) it.fall = 1;
-  landDirty = true; territory();
+  landDirty = true; if (!later) territory();
 }
 function settle() { for (let p = 0; p < 24; p++) for (let i = 1; i < GX - 1; i++) { if (hole[i]) { mound[i] = 0; continue } if (!mound[i]) continue; for (const d of [-1, 1]) { const k = i + d, ov = mound[i] - mound[k] - 2.4; if (ov > 0) { mound[i] -= ov * .5; if (!hole[k]) mound[k] += ov * .5 } } } }
 function heap(x, amt) { mound[clamp(Math.round((x - X0) / C), 2, GX - 3)] += amt; settle() }
@@ -112,21 +122,20 @@ const budget = () => AREA0 + AREA_EACH * peak;
 const popCap = () => Math.min(MAX_ANTS, Math.floor(8 + settled / 48));
 const seenT = new Int32Array(N), nowT = new Int32Array(N), PAR = new Int32Array(N); let stampT = 0;
 function territory() {
-  stampT++; const q = [], lim = budget(), byId = new Map(rooms.map(o => [o.id, o])), S = stampT; let area = 0;
-  const add = (n, from = -1) => { if (seenT[n] !== S && nav[n]) { seenT[n] = S; PAR[n] = from; q.push(n) } }, keep = n => { nowT[n] = S };
-  const home = queen ? nearNav(queen.x, queen.y) : -1;
+  const S = ++stampT, lim = budget(), byId = []; for (const o of rooms) byId[o.id] = o; let area = 0, h = 0, t = 0;
+  const add = (n, from) => { if (seenT[n] !== S && nav[n]) { seenT[n] = S; PAR[n] = from; Q0[t++] = n } }, home = queen ? nearNav(queen.x, queen.y) : -1;
   if (home >= 0) {
-    if (doors.length) { const p = route(home, surf(near(queen, doors).x), 1); if (p) for (const n of p) { add(n); keep(n) } }
-    add(home); for (const o of rooms) o.touched = 0;
-    for (let h = 0; h < q.length; h++) {
-      const n = q[h], o = roomOf[n] ? byId.get(roomOf[n]) : null;
-      if (o && !o.touched) { o.touched = 1; const yes = area < lim || !!o.role; o.need = yes ? 0 : Math.ceil((area - AREA0) / AREA_EACH) + 1; area += o.nodes.length; if (yes) for (let m = n; m >= 0 && nowT[m] !== S; m = PAR[m]) keep(m); for (const m of o.nodes) if (nav[m]) { add(m, n); if (yes) keep(m) } }
-      else if (n < GX * 2) keep(n); else if (!o) { if (area < lim) keep(n); area++ }
-      for (const e of D8) { const m = n + e.d; if (m >= GX && m < N) add(m, n) }
+    if (doors.length) { const p = route(home, surf(near(queen, doors).x), 1); if (p) for (const n of p) { add(n, -1); nowT[n] = S } }
+    add(home, -1); for (const o of rooms) o.touched = 0;
+    while (h < t) {
+      const n = Q0[h++], id = roomOf[n], o = id ? byId[id] : null;
+      if (o && !o.touched) { o.touched = 1; const yes = area < lim || !!o.role; o.need = yes ? 0 : Math.floor((area - AREA0) / AREA_EACH) + 1; area += o.nodes.length; if (yes) for (let m = n; m >= 0 && nowT[m] !== S; m = PAR[m]) nowT[m] = S; for (const m of o.nodes) if (nav[m]) { add(m, n); if (yes) nowT[m] = S } }
+      else if (n < GX * 2) nowT[n] = S; else if (!o) { if (area < lim) nowT[n] = S; area++ }
+      for (let d = 0; d < 8; d++) { const m = n + STEP8[d]; if (m >= GX && nav[m] && seenT[m] !== S && (d < 4 || nav[n + D8[d].x] || nav[n + D8[d].y * GX])) { seenT[m] = S; PAR[m] = n; Q0[t++] = m } }
     }
   }
-  tunnels = []; settled = 0; const { i0, i1, j1 } = navBox();
-  for (let j = 1; j <= j1; j++) for (let n = j * GX + i0; n <= j * GX + i1; n++) { const v = nowT[n] === S ? 1 : 0; if (v !== known[n]) { known[n] = v; if (j > 1) dirtyArea(nx(n) - 9, ny(n) - 9, nx(n) + 9, ny(n) + 9) } if (v && j > 2) { settled++; if (j > 4) tunnels.push(n) } }
+  tunnels.length = 0; settled = 0; const { i0, i1, j1 } = navBox();
+  for (let j = 1; j <= j1; j++) for (let n = j * GX + i0, e = j * GX + i1; n <= e; n++) { const v = nowT[n] === S ? 1 : 0; if (v !== known[n]) { known[n] = v; if (j > 1) dirtyArea(nx(n) - 9, ny(n) - 9, nx(n) + 9, ny(n) + 9) } if (v && j > 2) { settled++; if (j > 4) tunnels.push(n) } }
   for (const o of rooms) { o.joined = comp[o.mid] === mainComp; o.reach = o.joined && !!known[o.mid] }
 }
 
@@ -135,21 +144,55 @@ const G = new Float32Array(N), W = new Float32Array(N).fill(1), FROM = new Int32
 function weigh(n) { W[n] = wood[n] ? 1 : n < GX * 2 ? (f[n + GX] > 0 ? 4 : 1) : dt[n] > 1.6 ? 1 + Math.min(2.2, (dt[n] - 1.6) * .9) : 1 }
 function push(n, k) { if (hn >= HN.length) return; let i = hn++; while (i) { const p = (i - 1) >> 1; if (HK[p] <= k) break; HK[i] = HK[p]; HN[i] = HN[p]; i = p } HK[i] = k; HN[i] = n }
 function pop() { const r = HN[0], k = HK[--hn], n = HN[hn]; let i = 0; for (; ;) { let c = i * 2 + 1; if (c >= hn) break; if (c + 1 < hn && HK[c + 1] < HK[c]) c++; if (HK[c] >= k) break; HK[i] = HK[c]; HN[i] = HN[c]; i = c } HK[i] = k; HN[i] = n; return r }
-/* Distances from a few far-apart points help each search explore fewer tunnels */
-const LAND = [0, 1, 2, 3].map(() => new Float32Array(N)); const H = new Float32Array(N), CLOSED = new Int32Array(N), JITTER = Float32Array.from({ length: 4096 }, () => Math.random() * .2); let landDirty = true, landReady = false, landT = 0;
-function measure(src, D) {
-  D.fill(-1); mark++; hn = 0; G[src] = 0; MARK[src] = mark; push(src, 0); let last = src;
-  while (hn) { const k = HK[0], n = pop(); if (D[n] >= 0) continue; D[n] = k; last = n; for (const e of D8) { const m = n + e.d; if (m < GX || m >= N || !nav[m] || D[m] >= 0) continue; const g = k + e.c * (W[n] + W[m]) / 2; if (MARK[m] !== mark || g < G[m]) { MARK[m] = mark; G[m] = g; push(m, g) } } }
-  return last;
+/* Four trees of shortest paths, each from a different far-apart point. Most routes can be read straight from a tree.
+   They are updated a little at a time, because it takes too long to do at once in a big nest. */
+const LAND = [0, 1, 2, 3].map(() => ({ D: new Float32Array(N), up: new Int32Array(N), ok: false })), H = new Float32Array(N), CLOSED = new Int32Array(N), JITTER = Float32Array.from({ length: 4096 }, () => Math.random() * .2), BUCKETS = 256, head = new Int32Array(BUCKETS), BN = new Int32Array(N * 3), BX = new Int32Array(N * 3);
+let landDirty = true, landStep = 9, landT = 0, landFar = -1;
+const MG = new Float32Array(N), MM = new Int32Array(N); let markM = 0;
+/* finds the shortest path to every spot. It stops often, so the work can be spread over many updates */
+function* measure(src, L) {
+  const D = L.D, up = L.up, salt = Math.random() * 4096 | 0; L.ok = false; D.fill(-1); markM++; head.fill(-1); let free = 1, left = 1, q = 0, last = src, count = 0; MG[src] = 0; MM[src] = markM; up[src] = -1; BN[0] = src; BX[0] = -1; head[0] = 0;
+  while (left) {
+    let i = head[q & 255]; if (i < 0) { q++; continue } head[q & 255] = BX[i]; left--; const n = BN[i]; if (D[n] >= 0) continue; const g = D[n] = MG[n], wn = W[n]; last = n; if ((++count & 1023) === 0) yield;
+    for (let k = 0; k < 8; k++) {
+      const m = n + STEP8[k]; if (m < GX || !nav[m] || D[m] >= 0) continue; if (k > 3 && !nav[n + D8[k].x] && !nav[n + D8[k].y * GX]) continue;
+      const v = g + (k > 3 ? 1.414 : 1) * ((wn + W[m]) / 2 + JITTER[(m * 7 + salt) & 4095] + (known[m] || m < GX * 2 ? 0 : 8)); if (MM[m] === markM && v >= MG[m]) continue; if (free >= BN.length) continue;
+      MM[m] = markM; MG[m] = v; up[m] = n; const b = (v * 4 | 0) & 255; BN[free] = m; BX[free] = head[b]; head[b] = free++; left++;
+    }
+  }
+  L.ok = true; return last;
 }
-function survey() { landDirty = false; const s = queen ? nearNav(queen.x, queen.y) : -1; if (s < 0) return; landReady = true; let at = measure(s, LAND[0]); at = measure(at, LAND[1]); at = measure(at, LAND[2]); if (doors.length) measure(surf(doors[0].x), LAND[3]); else LAND[3].fill(-1) }
+function forgetTrees() { for (const L of LAND) L.ok = false; landDirty = true; landStep = 9; job = null; detour = 1.5 }
+let job = null;
+/* update the trees, up to ms milliseconds at a time */
+function survey(ms) {
+  if (landStep > 3) { if (!landDirty) return; landDirty = false; landStep = 0; job = null } const end = performance.now() + ms;
+  while (landStep < 4) {
+    if (!job) { const home = queen ? nearNav(queen.x, queen.y) : -1; if (home < 0) { landStep = 9; return } const from = landStep === 0 ? home : landStep === 3 && doors.length ? surf(doors[0].x) : landFar; if (from < 0 || !nav[from]) { landStep++; continue } job = measure(from, LAND[landStep]) }
+    let r; do r = job.next(); while (!r.done && performance.now() < end); if (!r.done) return; if (landStep < 3) landFar = r.value; job = null; landStep++; if (performance.now() >= end) return;
+  }
+}
+/* Read a route from a tree: go up from both ends until they meet. If it might be a long way round, search for a better route
+   and compare. detour is the average result: 1 means the trees are as good as a search in this nest */
+let detour = 1.5, unsure = 0;
+function treeRoute(s, goal) {
+  let low = len(s % GX - goal % GX, (s / GX | 0) - (goal / GX | 0)), best = null, cost = 1e9;
+  for (const L of LAND) if (L.ok && L.D[s] >= 0 && L.D[goal] >= 0) { const d = Math.abs(L.D[s] - L.D[goal]); if (d > low) low = d }
+  const first = Math.random() * 4 | 0;
+  for (let i = 0; i < 4; i++) {
+    const L = LAND[(first + i) & 3], D = L.D, up = L.up; if (!L.ok || D[s] < 0 || D[goal] < 0) continue; let a = s, b = goal, hops = 0;
+    while (a !== b && hops++ < 6000) if (D[a] >= D[b]) a = up[a]; else b = up[b]; const c = D[s] + D[goal] - 2 * D[a]; if (a === b && c < cost) { cost = c; best = [L, a] } if (cost <= low * 1.2 + 6) break;
+  }
+  unsure = 0; if (!best) return null; if (cost > low * 1.35 + 8 && (detour > 1.12 || cost > low * 2.5 + 30 || Math.random() < .04)) { unsure = cost; return null } const [L, top] = best, p = [], q = []; for (let n = s; n !== top; n = L.up[n]) { if (!nav[n]) return null; p.push(n) } p.push(top); for (let n = goal; n !== top; n = L.up[n]) { if (!nav[n]) return null; q.push(n) } for (let i = q.length; i--;) p.push(q[i]); return p;
+}
 function route(s, goal, anywhere) {
   if (!nav[s] || !nav[goal] || comp[s] !== comp[goal]) return null;
-  let L = LAND[0], at = -1, far = 0; if (landReady) for (const D of LAND) if (D[goal] >= 0 && D[s] >= 0 && Math.abs(D[goal] - D[s]) >= far) { far = Math.abs(D[goal] - D[s]); L = D; at = D[goal] }
+  let check = 0; if (!anywhere) { const p = treeRoute(s, goal); if (p) return p; check = unsure }
+  let L = LAND[0].D, at = -1, far = 0; for (const { D, ok } of LAND) if (ok && D[goal] >= 0 && D[s] >= 0 && Math.abs(D[goal] - D[s]) >= far) { far = Math.abs(D[goal] - D[s]); L = D; at = D[goal] }
   const gi = goal % GX, gj = goal / GX | 0, salt = Math.random() * 4096 | 0; mark++; hn = 0;
   G[s] = 0; MARK[s] = mark; FROM[s] = -1; H[s] = 0; push(s, 0);
   while (hn) {
-    const n = pop(); if (n === goal) { const p = []; for (let m = n; m !== -1; m = FROM[m]) p.push(m); return p.reverse() }
+    const n = pop(); if (n === goal) { if (check) detour += (Math.min(3, check / G[n]) - detour) * .12; const p = []; for (let m = n; m !== -1; m = FROM[m]) p.push(m); return p.reverse() }
     if (CLOSED[n] === mark) continue; CLOSED[n] = mark; const gn = G[n], wn = W[n];
     for (let k = 0; k < 8; k++) {
       const e = D8[k], m = n + e.d; if (m < GX || m >= N || !nav[m] || CLOSED[m] === mark) continue; if (k > 3 && !nav[n + e.x] && !nav[n + e.y * GX]) continue;
@@ -180,35 +223,30 @@ const rolesOf = r => rooms.filter(o => o.role === r && o.reach);
 const dirtyRoom = o => dirtyArea(o.bb.l - 45, o.bb.t - 45, o.bb.r + 45, o.bb.b + 45);
 /* Re-reads the rooms after any digging or filling. A room keeps its role if most of it is still there;
    if a room is split, the bigger half keeps the role. If two rooms merge, the more important role is kept. */
-function rebuildRooms() {
-  roomsDirty = false; const { i0, i1, j1 } = navBox();
-  const old = rooms, was = new Map(); for (const o of old) for (const n of o.nodes) was.set(n, o);
-  roomOf.fill(0); const seen = new Set(), found = [];
-  for (let j = 5; j <= j1; j++) for (let s = j * GX + i0; s <= j * GX + i1; s++) {
-    if (dt[s] < CORE || seen.has(s)) continue;
-    const core = [s]; seen.add(s);
-    for (let h = 0; h < core.length; h++) for (const e of D8) { const m = core[h] + e.d; if (m >= GX * 5 && dt[m] >= CORE && !seen.has(m)) { seen.add(m); core.push(m) } }
-    const set = new Set();
-    for (const n of core) { const d = dt[n], k = Math.floor(d), ci = n % GX, cj = n / GX | 0; for (let b = -k; b <= k; b++) for (let a = -k; a <= k; a++) if (a * a + b * b <= d * d) { const m = (cj + b) * GX + ci + a; if (m >= 0 && nav[m]) set.add(m) } }
-    if (set.size >= ROOM_MIN) found.push({ core, nodes: [...set] });
+const seenR = new Int32Array(N), inR = new Int32Array(N); let stampR = 0; const changed = { l: 1e9, r: -1e9, t: 1e9, b: -1e9 };
+function rebuildRooms(later) {
+  roomsDirty = false; const { i0, i1, j1 } = navBox(), old = rooms, S = ++stampR, found = [], byId = []; for (const o of old) byId[o.id] = o;
+  for (let j = 5; j <= j1; j++) for (let s = j * GX + i0, e = j * GX + i1; s <= e; s++) {
+    if (dt[s] < CORE || seenR[s] === S) continue; const core = [s]; seenR[s] = S; for (let h = 0; h < core.length; h++) for (let d = 0; d < 8; d++) { const m = core[h] + STEP8[d]; if (m >= GX * 5 && dt[m] >= CORE && seenR[m] !== S) { seenR[m] = S; core.push(m) } }
+    /* the room is every spot covered by circles that fit inside it. Circles inside a neighbor's circle add nothing */
+    const nodes = [], id = found.length + 1; let sum = 0;
+    for (const n of core) { const d = dt[n]; let need = true; for (let i = 0; i < 8 && need; i++) if (dt[n + STEP8[i]] >= d + (i > 3 ? 1.414 : 1) - .01) need = false; if (!need) continue; const k = Math.floor(d), dd = d * d; for (let b = -k; b <= k; b++) { const w = Math.floor(Math.sqrt(dd - b * b)), row = n + b * GX; for (let m = Math.max(0, row - w); m <= row + w; m++) if (nav[m] && inR[m] !== S * 1000 + id) { inR[m] = S * 1000 + id; nodes.push(m); sum = (sum + m * 31 + (m * m) % 9973) | 0 } } }
+    if (nodes.length >= ROOM_MIN) found.push({ core, nodes, sig: nodes.length + ':' + sum + ':' + core.length });
   }
-  const pairs = [];
-  found.forEach((r, k) => { const c = new Map(); for (const n of r.nodes) { const o = was.get(n); if (o) c.set(o, (c.get(o) || 0) + 1) } for (const [o, v] of c) pairs.push({ k, o, v }) });
-  const rank = o => o.role === 'queen' ? 2 : o.role ? 1 : 0; pairs.sort((a, b) => rank(b.o) - rank(a.o) || b.v - a.v);
+  const pairs = []; found.forEach((r, k) => { const c = new Map(); for (const n of r.nodes) { const id = roomOf[n]; if (id) c.set(id, (c.get(id) || 0) + 1) } for (const [id, v] of c) if (byId[id]) pairs.push({ k, o: byId[id], v }) });
+  const rank = o => o.role === 'queen' ? 2 : o.role ? 1 : 0; /* if the queen's room was split, the part with the queen in it stays hers */
+  const qn = queen ? nearNav(queen.x, queen.y) : -1, hers = p => p.o.role === 'queen' && found[p.k].nodes.includes(qn) ? 1 : 0; pairs.sort((a, b) => rank(b.o) - rank(a.o) || hers(b) - hers(a) || b.v - a.v);
   const taken = new Set(), got = {}; for (const p of pairs) if (!got[p.k] && !taken.has(p.o)) { got[p.k] = p.o; taken.add(p.o) }
-  for (const o of old) if (!taken.has(o)) dirtyRoom(o);
+  for (const o of old) if (!taken.has(o)) dirtyRoom(o); roomOf.fill(0); const redo = [], near = bb => bb.l < changed.r + 40 && bb.r > changed.l - 40 && bb.t < changed.b + 40 && bb.b > changed.t - 40;
   rooms = found.map((r, k) => {
-    const o = got[k] || { id: roomId++, role: null, votes: 0, sent: 0, born: clock, pop: 0, why: '', shrooms: [], items: [], bb: null };
-    const sig = r.nodes.length + ':' + r.nodes[0] + ':' + r.core.length, fresh = o.sig !== sig; if (fresh && o.bb) dirtyRoom(o);
-    Object.assign(o, r, { sig }); const bb = o.bb = { l: 1e9, r: -1e9, t: 1e9, b: -1e9 }; let sx = 0, sy = 0;
-    for (const n of o.nodes) { const x = nx(n), y = ny(n); roomOf[n] = o.id; sx += x; sy += y; bb.l = Math.min(bb.l, x); bb.r = Math.max(bb.r, x); bb.t = Math.min(bb.t, y); bb.b = Math.max(bb.b, y) }
+    const o = got[k] || { id: roomId++, role: null, votes: 0, sent: 0, born: clock, pop: 0, why: '', shrooms: [], items: [], bb: null }, same = o.sig === r.sig && !near(o.bb); for (const n of r.nodes) roomOf[n] = o.id; if (same) return o;
+    if (o.bb) dirtyRoom(o); Object.assign(o, r); const bb = o.bb = { l: 1e9, r: -1e9, t: 1e9, b: -1e9 }; let sx = 0, sy = 0; for (const n of o.nodes) { const x = nx(n), y = ny(n); sx += x; sy += y; if (x < bb.l) bb.l = x; if (x > bb.r) bb.r = x; if (y < bb.t) bb.t = y; if (y > bb.b) bb.b = y }
     o.x = sx / o.nodes.length; o.y = sy / o.nodes.length; o.top = bb.t; o.mid = o.core.reduce((a, b) => dt[b] > dt[a] ? b : a);
-    o.ground = o.nodes.filter(n => !nav[n + GX] && ny(n) > o.y - 4); if (!o.ground.length) o.ground = [o.mid];
-    if (fresh) dirtyRoom(o); return o;
+    o.ground = o.nodes.filter(n => !nav[n + GX] && ny(n) > o.y - 4); if (!o.ground.length) o.ground = [o.mid]; dirtyRoom(o); redo.push(o); return o;
   });
-  planStamp++; for (const o of rooms) fitOut(o); clearOldWood();
+  Object.assign(changed, { l: 1e9, r: -1e9, t: 1e9, b: -1e9 }); refit(redo);
   for (const it of items) if (it.room && !rooms.includes(it.room)) { it.room = null; it.fall = 1 }
-  territory(); unbury();
+  if (later) for (const o of rooms) { o.joined = comp[o.mid] === mainComp; o.reach = o.joined && !!known[o.mid] } else territory(); unbury();
 }
 function floorY(x, y) { let k = 0; while (sample(f, x, y) > 0 && k++ < 400) y += 1; return y }
 const HOBBY = ['music', 'paint', 'checkers', 'ball', 'knit', 'book'], SEATS = { music: 5, paint: 1, checkers: 2, ball: 2, knit: 1, book: 1 };
@@ -227,20 +265,21 @@ function slots(o) {
   out.sort((a, b) => a.z - b.z || Math.abs(a.x - o.x) - Math.abs(b.x - o.x));
   const had = o.items.filter(Boolean); o.slots = out; o.items = [];
   for (const it of had) { if (it.room !== o) continue; const i = freeSlot(o); if (i < 0) { it.room = null; it.fall = 1 } else { o.items[i] = it; it.slot = i } }
-  if (o.role === 'garden') { const g = o.base.filter((s, i) => i % 2 === 0).slice(0, 26); o.shrooms = g.map((s, i) => ({ x: s.x, y: s.fy, g: o.shrooms[i] ? o.shrooms[i].g : rnd(.1, .6) })) } else o.shrooms = [];
-  o.fun = []; if (o.role === 'hobby') for (const s of o.base) if ((s.p || s.fy > low - 12) && !o.fun.some(q => Math.abs(q.x - s.x) < 27 && Math.abs(q.y - s.fy) < 20)) o.fun.push({ x: s.x, y: s.fy, kind: HOBBY[(o.fun.length + o.id) % HOBBY.length] });
+  if (o.role === 'garden') { const g = o.base.filter((s, i) => i % 2 === 0).slice(0, 26); o.shrooms = g.map((s, i) => Object.assign(o.shrooms[i] || { g: rnd(.1, .6), by: null }, { x: s.x, y: s.fy })) } else o.shrooms = [];
+  const was = o.fun || []; o.fun = []; if (o.role === 'hobby') for (const s of o.base) if ((s.p || s.fy > low - 12) && !o.fun.some(q => Math.abs(q.x - s.x) < 27 && Math.abs(q.y - s.fy) < 20)) o.fun.push({ x: s.x, y: s.fy, kind: HOBBY[(o.fun.length + (o.look ?? o.id)) % HOBBY.length] });
+  o.fun = o.fun.map(s => was.find(q => q.kind === s.kind && len(q.x - s.x, q.y - s.y) < 14) || s);   /* keep the same seats, because ants may be using them */
 }
 function freeSlot(o) { for (let i = 0; i < o.slots.length; i++) if (!o.items[i]) return i; return -1 }
 const roomLeft = o => o.slots.length - o.items.filter(Boolean).length;
 const belongs = (o, it) => isBrood(it) ? o.role === 'nursery' || o.role === 'queen' : it.type === 'food' ? o.role === 'pantry' || o.role === 'queen' : it.type === 'loot' ? o.role === 'treasure' : (it.type === 'husk' || it.type === 'body') && o.role === 'trash';
-function put(o, it) { const i = freeSlot(o); if (i < 0) return false; o.items[i] = it; Object.assign(it, { room: o, slot: i, held: null, by: null, fall: 0 }); return true }
+function put(o, it) { const i = freeSlot(o); if (i < 0 || !rooms.includes(o)) return false; o.items[i] = it; Object.assign(it, { room: o, slot: i, held: null, by: null, fall: 0 }); return true }
 function lift(it) {
   const o = it.room; if (!o) return; const s = o.slots[it.slot]; o.items[it.slot] = null; it.room = null;
   if (s) for (let k = s.k + 1, at = it.slot; ; k++) { const i = o.slots.findIndex(q => q.c === s.c && q.k === k); if (i < 0 || !o.items[i]) break; o.items[at] = o.items[i]; o.items[at].slot = at; o.items[i] = null; at = i }
 }
 function setRole(o, r, why) {
   Object.assign(o, { role: r, why, pop: 1, votes: 3 }); for (const it of o.items.filter(Boolean)) if (!belongs(o, it)) { lift(it); it.fall = 1 }
-  fitOut(o); dirtyRoom(o); for (let i = 0; i < 14; i++) puff(o.x + rnd(-24, 24), o.y + rnd(-14, 10), pick(['#ffe08a', '#fff', '#ffb35c']), 1);
+  refit([o]); dirtyRoom(o); for (let i = 0; i < 14; i++) puff(o.x + rnd(-24, 24), o.y + rnd(-14, 10), pick(['#ffe08a', '#fff', '#ffb35c']), 1);
 }
 /* move items that are under new dirt to the nearest open space */
 function unbury() {
@@ -285,6 +324,6 @@ function repurpose() {
   const lack = ['queen', 'pantry', 'nursery'].find(r => !rooms.some(o => o.role === r)); if (!lack || rooms.some(o => !o.role && o.reach)) { lackT = clock; return }
   if (clock - lackT < (lack === 'queen' ? 4 : 14)) return;
   const n = r => rooms.filter(o => o.role === r).length, donors = rooms.filter(o => o.reach && o.role && o.role !== 'queen');
-  const spare = donors.find(o => n(o.role) > 1) || ['guards', 'garden', 'hobby', 'trash', 'bunks', ...(lack === 'queen' ? ['pantry', 'nursery'] : [])].map(r => donors.find(o => o.role === r)).find(Boolean);
+  const spare = donors.find(o => n(o.role) > 1) || ['guards', 'garden', 'hobby', 'trash', 'bunks', ...(lack === 'queen' ? ['treasure', 'pantry', 'nursery'] : [])].map(r => donors.find(o => o.role === r)).find(Boolean);
   if (spare) { setRole(spare, lack, 'replacing a room that was filled in'); lackT = clock }
 }

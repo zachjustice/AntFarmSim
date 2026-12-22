@@ -50,9 +50,12 @@ Go to Settings > Pages. Choose "Deploy from a branch". Pick `main` and `/ (root)
 | `js/loot.js` | Treasure |
 | `js/build.js` | Scaffolding |
 | `js/ants.js` | Ants, jobs, eggs, food, the beetle, and the simulation step |
-| `js/draw.js` | Drawing |
+| `js/draw.js` | How soil, rooms, ants and the sky look |
+| `js/frame.js` | Puts each frame on the screen |
 | `js/save.js` | Saving and loading |
 | `js/ui.js` | Camera, input, panels, and the main loop |
+
+`test/` has the tests and speed tests. See `AGENTS.md`.
 
 The scripts share global variables and must load in the order listed in `index.html`.
 

@@ -15,7 +15,7 @@ function planWood(o) {
     a = A; b = Z; if (b - a > 13) side ? b -= 4 : a += 4; rows.push({ j, a, b, lad: side ? b : a, side });
   }
   const deck = new Set(); for (const r of rows) for (let x = r.a; x <= r.b; x++) deck.add(r.j * GX + x);
-  const piece = (k, nodes) => { if (!nodes.length) return; for (const n of nodes) planned[n] = planStamp; o.plan.push({ k, nodes, key: nodes[0], x: nx(nodes[0]), y: ny(nodes[0]), done: nodes.every(n => wood[n]), by: null }) };
+  const piece = (k, nodes) => { if (!nodes.length) return; for (const n of nodes) planned[n] = planStamp; o.plan.push({ k, nodes, key: nodes[0], x: nx(nodes[0]), y: ny(nodes[0]), done: nodes.every(n => wood[n] === k), by: null }) };
   for (const r of rows.reverse()) {
     const l = []; for (let j = r.j + 1; j < r.j + 60; j++) { const n = j * GX + r.lad; if (f[n] <= 0 || deck.has(n)) break; l.push(n) } piece(2, l);
     const xs = []; for (let x = r.a; x <= r.b; x++) xs.push(r.j * GX + x); if (r.side) xs.reverse(); for (let k = 0; k < xs.length; k += 3) piece(1, xs.slice(k, k + 3));
@@ -25,6 +25,8 @@ function planWood(o) {
 }
 /* everything about a room that depends on its shape and its job */
 function fitOut(o) { planWood(o); o.floor = o.ground.concat(o.decks); slots(o) }
+/* fit out some rooms again, then remove scaffolding that is in no room's plan */
+function refit(list) { planStamp++; for (const o of rooms) if (list.includes(o) || !o.plan) fitOut(o); else for (const p of o.plan) for (const n of p.nodes) planned[n] = planStamp; clearOldWood() }
 function clearOldWood() { const { i0, i1, j1 } = navBox(); for (let j = 3; j <= j1; j++) for (let n = j * GX + i0; n <= j * GX + i1; n++) if (wood[n] && planned[n] !== planStamp) { wood[n] = 0; weigh(n); dirtyArea(nx(n) - 30, ny(n) - 10, nx(n) + 30, ny(n) + 40); if (rnd() < .4) puff(nx(n), ny(n), '#c08a4e') } }
 const toBuild = () => rooms.filter(o => o.reach && o.plan).flatMap(o => { const p = o.plan.filter(p => !p.done); return p.slice(0, 6 + Math.floor(ants.length / 4)).filter(p => !p.by) });
 function placeWood(p) {
@@ -43,5 +45,5 @@ function paintWood(q, i0, i1, j0, j1) {
     else if (wood[n] === 1 && (wood[n - 1] !== 1 || i === Math.max(1, i0 - 6))) { let e = i; while (wood[j * GX + e + 1] === 1) e++; const w = (e - i) * C + 5; q.fillStyle = '#c98f52'; q.strokeStyle = INK; q.lineWidth = 1.7; q.beginPath(); q.roundRect(x - 2.5, y + 1.5, w, 5, 2.2); q.fill(); q.stroke(); q.strokeStyle = '#a06c3c'; q.lineWidth = 1; q.beginPath(); for (let k = i; k < e; k += 3) { q.moveTo(X0 + k * C, y + 3.4 + hash(k, j) * 1.4); q.lineTo(X0 + k * C + 8, y + 3.4 + hash(j, k) * 1.4) } q.stroke() }
   }
 }
-const packWood = () => { const l = []; for (let n = 0; n < N; n++) if (wood[n]) l.push(n - (l.last || 0), wood[n]), l.last = n; return [...l] };
+const packWood = () => { const l = [], { i0, i1, j1 } = navBox(); let last = 0; for (let j = 2; j <= j1; j++) for (let n = j * GX + i0, e = j * GX + i1; n <= e; n++) if (wood[n]) { l.push(n - last, wood[n]); last = n } return l };
 function unpackWood(l) { let n = 0; for (let i = 0; i < (l || []).length; i += 2) { n += l[i]; if (n < N && f[n] > 0) wood[n] = l[i + 1] } }

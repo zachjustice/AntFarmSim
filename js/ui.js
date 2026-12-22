@@ -4,16 +4,18 @@
 const cam = { x: 0, y: 200, z: 1, vx: 0, vy: 0, zoomed: 0 }; let S0 = 1, sharp = 2, follow = null, track = false, mode = 'dig', mark2 = null, hover = null;
 function layout() {
   const w = innerWidth || 390, h = innerHeight || 800, r = Math.min(sharp, devicePixelRatio || 1); S0 = Math.min(w / 350, h / 620); V.w0 = w / S0; V.h0 = h / S0; SK = -clamp(V.h0 * .235, 148, 235); V.dpr = r;
-  cv.width = Math.round(w * r); cv.height = Math.round(h * r); growWorld(); $('hFood').style.top = Math.max(108, -SK * S0 - 72) + 'px'; $('hDig').style.top = Math.min(h * .68, h - 190) + 'px'; aim();
+  cv.width = bk.width = Math.round(w * r); cv.height = bk.height = Math.round(h * r); forgetPictures(); growWorld(); $('hFood').style.top = Math.max(108, -SK * S0 - 72) + 'px'; $('hDig').style.top = Math.min(h * .68, h - 190) + 'px'; aim();
 }
+/* the view can not be wider or taller than the explorable area */
+const zoomLimit = z => clamp(z, Math.max(.42, V.w0 / (B.r - B.l), V.h0 / (B.b - SK)), 2.4);
 function aim() {
-  cam.z = clamp(cam.z, .42, 2.4); V.s = S0 * cam.z; V.k = V.s * V.dpr; V.w = V.w0 / cam.z; V.h = V.h0 / cam.z;
+  cam.z = zoomLimit(cam.z); V.s = S0 * cam.z; V.k = V.s * V.dpr; V.w = V.w0 / cam.z; V.h = V.h0 / cam.z;
   const wide = B.r - B.l, low = B.b + 80 / V.s; cam.x = V.w >= wide ? (B.l + B.r) / 2 : clamp(cam.x, B.l + V.w / 2, B.r - V.w / 2); cam.y = V.h >= low - SK ? SK + V.h / 2 : clamp(cam.y, SK + V.h / 2, low - V.h / 2);
   V.l = cam.x - V.w / 2; V.r = V.l + V.w; V.t = cam.y - V.h / 2; V.b = V.t + V.h;
 }
 function homeCam() { Object.assign(cam, { x: 0, y: -1e4, z: 1, vx: 0, vy: 0 }); aim() }
-function zoomAt(z, x, y) { const wx = x / V.s + V.l, wy = y / V.s + V.t; cam.z = clamp(z, .42, 2.4); cam.zoomed = performance.now(); const s = S0 * cam.z; cam.x = wx - x / s + V.w0 / cam.z / 2; cam.y = wy - y / s + V.h0 / cam.z / 2; aim() }
-let glide = null; function flyTo(o) { glide = o; track = false }
+function zoomAt(z, x, y) { const wx = x / V.s + V.l, wy = y / V.s + V.t; cam.z = zoomLimit(z); cam.zoomed = performance.now(); const s = S0 * cam.z; cam.x = wx - x / s + V.w0 / cam.z / 2; cam.y = wy - y / s + V.h0 / cam.z / 2; aim() }
+let glide = null; function flyTo(o) { glide = o; track = false; cam.vx = cam.vy = 0 }
 function moveCam(d) {
   if (track && follow || glide) { const o = track && follow ? { x: follow.px, y: follow.py } : glide, ty = o.y + (track && follow ? V.h * .14 : 0), k = 1 - Math.exp(-d * 5), x = cam.x, y = cam.y; cam.x = lerp(cam.x, o.x, k); cam.y = lerp(cam.y, ty, k); aim(); if (glide && Math.hypot(cam.x - x, cam.y - y) < .15) glide = null; return }
   if (!pts.size && Math.hypot(cam.vx, cam.vy) > 4) { cam.x += cam.vx * d; cam.y += cam.vy * d; const k = Math.exp(-d * 4.5); cam.vx *= k; cam.vy *= k; aim() }
@@ -33,15 +35,16 @@ function strokeTo(p) { const s = stroke, q = inDirt(p), n = Math.max(1, Math.cei
 function strokeOn(p) { const q = inDirt(p); Object.assign(stroke, q, { on: 1, box: { l: 1e9, r: -1e9, t: 1e9, b: -1e9 } }); touchDirt(q.x, q.y); seen('dig') }
 function strokeEnd() { const s = stroke; stroke = null; if (!s || !s.on) return; if (s.fill) packPockets(); else caveIn(s.box); navT = 0 }
 function feed(x) { dropFood(x); seen('food') }
+function startPinch() { const [a, b] = [...pts.values()]; pinch = { d: Math.max(20, hyp(a, b)), z: cam.z, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } }
 cv.addEventListener('pointerdown', e => {
   if (e.button > 1) return; e.preventDefault(); if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); const busy = shut() || closeFind(); hover = null; try { cv.setPointerCapture(e.pointerId) } catch { }
   const p = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, at: performance.now(), moved: 0, pan: mode === 'move' || e.button === 1 }; pts.set(e.pointerId, p); cam.vx = cam.vy = 0; glide = null; const w = toWorld(p.x, p.y); p.busy = busy; p.sky = !e.button && w.y <= 7 && !(mode === 'move' && antAt(w)); if (p.sky && !busy && $('card').hidden && pts.size === 1) mark2 = { x: w.x, y: w.y };
-  if (pts.size === 2) { mark2 = null; strokeEnd(); const [a, b] = [...pts.values()]; a.pan = b.pan = true; a.moved = b.moved = 99; pinch = { d: Math.max(20, hyp(a, b)), z: cam.z, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; track = false; return }
-  if (!p.pan && pts.size === 1) stroke = { fill: mode === 'fill', on: 0, at: p, sky: w.y <= 7, x: w.x, y: w.y };
+  if (pts.size === 2) { mark2 = null; strokeEnd(); const [a, b] = [...pts.values()]; a.pan = b.pan = true; a.moved = b.moved = 99; startPinch(); track = false; return }
+  if (!p.pan && !busy && pts.size === 1) stroke = { fill: mode === 'fill', on: 0, at: p, sky: w.y <= 7, x: w.x, y: w.y };
 });
 cv.addEventListener('pointermove', e => {
-  const p = pts.get(e.pointerId); if (!p) { if (e.pointerType === 'mouse' && !pts.size) { const w = toWorld(e.clientX, e.clientY); hover = w.y <= 7 && !(mode === 'move' && antAt(w)) ? w : null } return } const dx = e.clientX - p.x, dy = e.clientY - p.y, now = performance.now(), gap = Math.max(8, now - (p.t || p.at)) / 1000; p.x = e.clientX; p.y = e.clientY; p.t = now; p.moved = Math.max(p.moved, Math.hypot(p.x - p.x0, p.y - p.y0)); if (p.moved >= 9) mark2 = null;
-  if (pinch && pts.size > 1) { const [a, b] = [...pts.values()], x = (a.x + b.x) / 2, y = (a.y + b.y) / 2; cam.x -= (x - pinch.x) / V.s; cam.y -= (y - pinch.y) / V.s; pinch.x = x; pinch.y = y; aim(); zoomAt(pinch.z * hyp(a, b) / pinch.d, x, y); return }
+  const p = pts.get(e.pointerId); if (!p) { if (e.pointerType === 'mouse' && !pts.size) { hover = { x: e.clientX, y: e.clientY } } return } const dx = e.clientX - p.x, dy = e.clientY - p.y, now = performance.now(), gap = Math.max(8, now - (p.t || p.at)) / 1000; p.x = e.clientX; p.y = e.clientY; p.t = now; p.moved = Math.max(p.moved, Math.hypot(p.x - p.x0, p.y - p.y0)); if (p.moved >= 9) mark2 = null;
+  if (pinch && pts.size > 1) { const [a, b] = [...pts.values()], x = (a.x + b.x) / 2, y = (a.y + b.y) / 2; cam.x -= (x - pinch.x) / V.s; cam.y -= (y - pinch.y) / V.s; pinch.x = x; pinch.y = y; aim(); zoomAt(pinch.z * hyp(a, b) / pinch.d, x, y); tidyHints(); return }
   if (p.pan) { if (p.moved > 7) { track = false; cam.x -= dx / V.s; cam.y -= dy / V.s; cam.vx = lerp(cam.vx, -dx / V.s / gap, .4); cam.vy = lerp(cam.vy, -dy / V.s / gap, .4); aim(); tidyHints() } return }
   const s = stroke; if (!s) return; const w = toWorld(p.x, p.y);
   if (s.on) return strokeTo(w); if (p.moved < 5) return;
@@ -49,12 +52,12 @@ cv.addEventListener('pointermove', e => {
   if (w.y > 10) { strokeOn({ x: s.x, y: -3 }); strokeTo(w); s.sky = 0; mark2 = null } else s.x = w.x;
 });
 function release(e, ok) {
-  const p = pts.get(e.pointerId); if (!p) return; pts.delete(e.pointerId); mark2 = null; if (pinch) { if (pts.size < 2) pinch = null; cam.vx = cam.vy = 0; return }
+  const p = pts.get(e.pointerId); if (!p) return; pts.delete(e.pointerId); mark2 = null; if (pinch) { if (pts.size < 2) pinch = null; else startPinch(); cam.vx = cam.vy = 0; return }
   if (p.pan) { if (performance.now() - (p.t || 0) > 80) cam.vx = cam.vy = 0; if (ok && p.moved < 8) { cam.vx = cam.vy = 0; if (p.sky) { if (!p.busy && $('card').hidden) feed(toWorld(p.x, p.y).x); else closeCard() } else if (!e.button) tapAnt(toWorld(p.x, p.y)) } return }
   const s = stroke; if (s && !s.on && ok && !p.busy) { if (s.sky) { if (p.moved < 9) feed(s.x) } else { const l = !s.fill && lootAt(s); l ? meetLoot(l) : strokeOn({ x: s.x, y: s.y }) } } strokeEnd();
 }
 cv.addEventListener('pointerup', e => release(e, 1)); cv.addEventListener('pointercancel', e => release(e, 0)); cv.addEventListener('contextmenu', e => e.preventDefault());
-cv.addEventListener('wheel', e => { e.preventDefault(); track = false; glide = null; const u = e.deltaMode ? 30 : 1; if (e.ctrlKey || e.metaKey) zoomAt(cam.z * Math.exp(-e.deltaY * u * .008), e.clientX, e.clientY); else { cam.x += (e.shiftKey ? e.deltaY : e.deltaX) * u / V.s; cam.y += (e.shiftKey ? 0 : e.deltaY) * u / V.s; aim(); tidyHints() } }, { passive: false });
+cv.addEventListener('wheel', e => { e.preventDefault(); track = false; glide = null; const u = e.deltaMode ? 30 : 1; if (e.ctrlKey || e.metaKey) zoomAt(cam.z * Math.exp(-e.deltaY * u * .008), e.clientX, e.clientY); else { cam.x += (e.shiftKey ? e.deltaY || e.deltaX : e.deltaX) * u / V.s; cam.y += (e.shiftKey ? 0 : e.deltaY) * u / V.s; aim(); tidyHints() } }, { passive: false });
 for (const t of ['gesturestart', 'gesturechange']) addEventListener(t, e => e.preventDefault());
 
 /* ───────── modes and hints ───────── */
@@ -80,7 +83,7 @@ function meetLoot(l) {
 }
 function closeFind() { const was = !$('find').hidden; $('find').hidden = true; return was }
 $('findShut').onclick = closeFind; onFind.push(l => toast(`You found a ${FIND[l.kind].n.toLowerCase()}.`));
-function meet(a) { closeFind(); follow = a; track = true; glide = null; $('card').hidden = false; $('antName').value = a.name; fillCard() }
+function meet(a) { closeFind(); cam.vx = cam.vy = 0; follow = a; track = true; glide = null; $('card').hidden = false; $('antName').value = a.name; fillCard() }
 function closeCard() { if (document.activeElement === $('antName')) $('antName').blur(); follow = null; track = false; $('card').hidden = true }
 const DONE = { food: n => `${n} food collected`, dirt: n => `${n} dirt moved`, fed: n => `${n} ${n === 1 ? 'meal' : 'meals'} given`, eggs: n => `${n} ${n === 1 ? 'egg' : 'eggs'} laid`, bugs: n => `${n} ${n === 1 ? 'beetle' : 'beetles'} chased`, tidy: n => `${n} trash moved`, shrooms: n => `${n} ${n === 1 ? 'mushroom' : 'mushrooms'} picked`, loot: n => `${n} ${n === 1 ? 'treasure' : 'treasures'} carried`, built: n => `${n} ${n === 1 ? 'twig' : 'twigs'} placed` };
 const LIKES = { music: 'dancing', paint: 'painting', checkers: 'checkers', ball: 'playing with a ball', knit: 'knitting', book: 'reading' };
@@ -94,7 +97,7 @@ function fillCard() {
 $('cardShut').onclick = closeCard;
 $('antName').oninput = e => { const v = e.target.value.trim(); if (follow && v) { follow.name = v; follow.mine = 1 } };
 $('antName').onblur = e => { if (follow) e.target.value = follow.name; saveNow() };
-for (const id of ['antName', 'colName']) $(id).onkeydown = e => { if (e.key === 'Enter') e.target.blur(); e.stopPropagation() };
+for (const id of ['antName', 'colName']) $(id).onkeydown = e => { if (e.key === 'Enter' || e.key === 'Escape') e.target.blur(); if (e.key !== 'Escape') e.stopPropagation() };
 onDeath.push(a => { if (a !== follow && !a.mine) return; if (a === follow) closeCard(); toast(`${a.name} died. Age: ${Math.floor(a.age / 300)} ${Math.floor(a.age / 300) === 1 ? 'day' : 'days'}.`, 5000) });
 
 /* ───────── panels ───────── */
@@ -102,7 +105,7 @@ const sheets = { panel: $('stats'), menu: $('menuBtn') };
 function shut() { let was = false; for (const id in sheets) { was = was || $(id).classList.contains('open'); $(id).classList.remove('open'); sheets[id].setAttribute('aria-expanded', false) } return was }
 function show(id) { const was = $(id).classList.contains('open'); shut(); closeCard(); closeFind(); if (was) return; $(id).classList.add('open'); sheets[id].setAttribute('aria-expanded', true); id === 'menu' ? listColonies() : (portraits(), roster()) }
 for (const id in sheets) sheets[id].onclick = () => show(id); for (const b of document.querySelectorAll('[data-shut]')) b.onclick = shut;
-addEventListener('keydown', e => { if (e.key === 'Escape') { shut(); closeCard(); closeFind() } const m = { 1: 'move', 2: 'dig', 3: 'fill' }[e.key]; if (m) setMode(m); const k = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (k) { track = false; tidyHints(); cam.vx = k[0] * 420 / cam.z; cam.vy = k[1] * 420 / cam.z } });
+addEventListener('keydown', e => { if (e.key === 'Escape') { shut(); closeCard(); closeFind() } const m = { 1: 'move', 2: 'dig', 3: 'fill' }[e.key]; if (m) setMode(m); const k = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (k) { track = false; glide = null; tidyHints(); cam.vx = k[0] * 420 / cam.z; cam.vy = k[1] * 420 / cam.z } });
 $('jobs').innerHTML = Object.entries(JOB).map(([k, j]) => `<li><canvas width="186" height="138" id="s-${k}" aria-hidden="true"></canvas><div><b>${j.n}</b><span>${j.d}</span></div><strong id="n-${k}">0</strong></li>`).join('');
 function portraits() { for (const k in JOB) portrait($('s-' + k), { job: k }, k === 'queen' ? 2.75 : k === 'guard' ? 4.1 : 4.8, k === 'queen' ? 110 : 88, k === 'queen' ? 108 : 116) }
 function roster() {
@@ -122,7 +125,7 @@ function listColonies() {
     const li = document.createElement('li'), here = e.id === colony.id; li.className = here ? 'here' : ''; li.innerHTML = '<button class="visit"><canvas width="124" height="124" aria-hidden="true"></canvas><div><b></b><span></span></div></button><button class="btn bin">Delete</button>';
     li.querySelector('b').textContent = e.name; li.querySelector('span').textContent = `${e.ants} ants, day ${e.day}${here ? ', open now' : ''}`; thumb(li.querySelector('canvas'), store.get(slotKey(e.id)));
     li.querySelector('.visit').onclick = () => { if (!here) { saveNow(); openColony(e.id); toast('Opened ' + colony.name) } shut() };
-    const bin = li.querySelector('.bin'); bin.setAttribute('aria-label', 'Delete ' + e.name); bin.onclick = () => { if (!bin.classList.contains('sure')) { bin.classList.add('sure'); bin.textContent = 'Confirm'; setTimeout(() => { bin.classList.remove('sure'); bin.textContent = 'Delete' }, 3000); return } deleteColony(e.id); listColonies() }; ul.append(li);
+    const bin = li.querySelector('.bin'); bin.setAttribute('aria-label', 'Delete ' + e.name); bin.onclick = () => { if (!bin.classList.contains('sure')) { bin.classList.add('sure'); bin.textContent = 'Confirm'; bin.setAttribute('aria-label', 'Confirm: delete ' + e.name); setTimeout(() => { bin.classList.remove('sure'); bin.textContent = 'Delete'; bin.setAttribute('aria-label', 'Delete ' + e.name) }, 3000); return } deleteColony(e.id); listColonies() }; ul.append(li);
   }
 }
 $('colName').oninput = e => { const v = e.target.value.trim(); if (v) { colony.name = v; const b = document.querySelector('#colonies .here b'); if (b) b.textContent = v } };
@@ -140,10 +143,12 @@ function start(d) {
   layout(); const ix = index(); let old = store.get(OLD);
   if (d && d.farm && d.id) openColony(d.id, d.farm);
   else if (ix.list.length) openColony((ix.list.find(c => c.id === ix.cur) || ix.list[0]).id);
-  else if (old && old.v === 1) { openColony(newId(), old); store.del(OLD) }
+  else if (old && old.v === 1) { openColony(newId(), old); if (canSave) store.del(OLD) }
   else newColony();
-  setMode('dig', 1); hud(); if (document.fonts) document.fonts.load('800 14px Grandstander').catch(() => { });
-  let w0 = innerWidth; addEventListener('resize', () => { if (document.activeElement && document.activeElement.tagName === 'INPUT' && innerWidth === w0) return; w0 = innerWidth; layout() });
+  setMode('dig', 1); hud(); if (document.fonts) document.fonts.load('800 14px Grandstander').then(forgetPictures, () => { });
+  let w0 = innerWidth, late = false; addEventListener('resize', () => { if (document.activeElement && document.activeElement.tagName === 'INPUT' && innerWidth === w0) { late = true; return } w0 = innerWidth; layout() });
+  /* the on-screen keyboard changes the window size. Wait until typing ends before changing the layout */
+  addEventListener('focusout', () => { if (late) { late = false; w0 = innerWidth; layout() } });
   addEventListener('pagehide', saveNow); document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow() }); requestAnimationFrame(frame);
 }
 { const hot = window.claude && window.claude.hot; if (hot && hot.snapshot) hot.snapshot(() => ({ id: colony.id, farm: pack() })); hot && hot.ready ? hot.ready(start) : start(hot && hot.data) }
